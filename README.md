@@ -49,7 +49,7 @@ Este README explica **cómo está montada la infraestructura, por qué así, có
 | prod con alertas que se puedan disparar en la demo | 4 reglas en Grafana; en prod se envían a **Telegram**. `make stop-web WEB=2 ENV=prod` dispara «Web caída» | `grafana-alertas.yml.tftpl`, `grafana-telegram.yml.tftpl` |
 | Estáticos en MinIO (S3 simulado) | Bucket `sprites` con los 2050 dibujos, servido por Nginx en solo lectura | `modules/storage`, `scripts/sprites/` |
 | Los dos entornos a la vez | Nombres `tracker-<entorno>-…`, y redes, puertos y estado de Terraform separados | `envs/dev`, `envs/prod` |
-| Estructura modular y buenas prácticas | 8 módulos reutilizables con `main.tf`, `variables.tf`, `outputs.tf` y `versions.tf` | `terraform/modules/` |
+| Estructura modular y buenas prácticas | 7 módulos reutilizables con `main.tf`, `variables.tf`, `outputs.tf` y `versions.tf` | `terraform/modules/` |
 | Configuración por entorno con `terraform.tfvars` | Lo único que cambia entre dev y prod | `envs/*/terraform.tfvars` |
 | Makefile y scripts de inicialización | `make` para todo; contenedores de un solo uso que preparan la BD y suben los dibujos | `Makefile`, `app/preparar_db.py`, `scripts/sprites/` |
 | Probar que funciona | `make test` (API) y `make test-infra` (infraestructura) | `tests/`, `scripts/test-infra.sh` |
@@ -454,7 +454,7 @@ flowchart TB
 | **Infraestructura como código** | Describir en ficheros **qué** debe existir, en lugar de crearlo a mano | Contenedores, redes, volúmenes e imágenes, en `terraform/` |
 | **Provider** | El «traductor» entre Terraform y un servicio | `kreuzwerker/docker` habla con Docker por `/var/run/docker.sock` |
 | **Recurso** | Una cosa que Terraform crea y vigila | `docker_container`, `docker_network`, `docker_volume`, `docker_image` |
-| **Módulo** | Una carpeta de recursos reutilizable, con entradas (`variables.tf`) y salidas (`outputs.tf`) | 8 módulos; dev y prod usan los mismos |
+| **Módulo** | Una carpeta de recursos reutilizable, con entradas (`variables.tf`) y salidas (`outputs.tf`) | 7 módulos; dev y prod usan los mismos |
 | **`terraform.tfvars`** | Los valores de un entorno | Lo único que cambia entre dev y prod |
 | **Estado** (`terraform.tfstate`) | La memoria de Terraform: qué creó y cómo | Uno por entorno; **nunca va a Git** (guarda valores en claro) |
 | **`plan`** | Compara el código, el estado y lo que existe, y propone cambios: `+` crear, `~` cambiar, `-` destruir, `-/+` reemplazar | `make plan` lo guarda en `plan.tfplan` |
@@ -638,6 +638,7 @@ Destruir un entorno no toca el otro.
 | `make test-infra` | Pruebas de la infraestructura |
 | `make stop-web WEB=2` · `make start-web WEB=2` | Para o arranca una réplica (alta disponibilidad, alertas) |
 | `make stop-cache` · `make start-cache` | Para o arranca Redis (solo prod) |
+| `make demo` | Presentación paso a paso: en cada parte enseña el código importante (y lo abre en VS Code), lo demuestra en vivo y espera a Enter. `DESDE_CERO=1` lo destruye y recrea todo antes; `SIN_PAUSAS=1` para ensayar; `SIN_EDITOR=1` sin abrir VS Code |
 
 **Por qué `make` y no `terraform` a secas:** el Makefile hace por ti cuatro cosas que habría que recordar:
 1. comprobar que el entorno es `dev` o `prod`;

@@ -14,7 +14,7 @@ output "almacenamiento" {
 }
 
 output "monitorizacion" {
-  description = "Nombre de la red de monitorización (interna: cAdvisor, Prometheus, Loki, Alloy y Grafana)"
+  description = "Nombre de la red de monitorización (interna: Telegraf, Prometheus, Alloy, Loki y Grafana)"
   value       = docker_network.monitorizacion.name
 }
 

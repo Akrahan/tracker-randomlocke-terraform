@@ -66,7 +66,7 @@ Un paso por turno: Claude explica, yo escribo, Claude revisa y yo hago el commit
 
 - **Proxy del socket de Docker para Telegraf y Alloy (26 nov.):** con el socket directo se podría crear un contenedor en una red con salida y rodear la red interna. Un proxy (por ejemplo `tecnativa/docker-socket-proxy`, con solo `CONTAINERS=1` y lectura) limitaría las peticiones a las de lectura que necesitan. Valorar en la fase 6 o 7 si da tiempo.
 
-- **Webs sin salida a internet (26 nov.):** `frontend` no es interna (Nginx publica su puerto en ella), así que las webs tienen salida a internet sin necesitarla. Mejora: una red interna aparte entre Nginx y las webs, y `frontend` solo para Nginx. Valorar en la fase 6 si sobra tiempo.
+- **Webs sin salida a internet (26 nov.):** `frontend` no es interna (Nginx publica su puerto en ella), así que las webs tienen salida a internet sin necesitarla. Mejora: una red interna aparte entre Nginx y las webs, y `frontend` solo para Nginx. Valorar en la fase 6 si sobra tiempo. **Decidido el 28 nov.: no se hace para la entrega**; queda como limitación reconocida (README «Limitaciones conocidas», `despues-de-la-practica.md` y guion de la demo, parte 3).
 
 ## Ideas para después de la práctica (fuera del alcance de la entrega)
 
@@ -86,6 +86,8 @@ Salen de las limitaciones de la guía de defensa de la Práctica 1 (las de la re
 | Estáticos dentro de la imagen o en un volumen | Almacenamiento tipo S3 (MinIO) detrás de Nginx | 4.1-4.2 |
 
 ## Estructura prevista
+
+Prevista el 17 nov. Al final, la configuración de la monitorización quedó dentro de `terraform/modules/monitorizacion/` (sin carpeta `monitoring/`) y se añadió `scripts/`; la estructura real está en el README («Partes del proyecto»).
 
 ```
 Tracker_Randomlocke_P2/
@@ -188,8 +190,8 @@ Tracker_Randomlocke_P2/
 
 ### Fase 6 · Pruebas (27 nov.)
 - **6.1** Los tests de la API, pasando por el balanceador.
-- **6.2** Pruebas de la infraestructura (`make test-infra`): reparto entre instancias, caída de una web, MinIO, alerta disparada con el generador de carga. Guardar sus salidas para el README.
-- **6.3** Opcional: copiar mis datos reales del dev de la Práctica 1 (`make backup-dev` allí y restaurar aquí).
+- **6.2** Pruebas de la infraestructura (`make test-infra`): reparto entre instancias, caída de una web, MinIO, alerta disparada con el generador de carga. Guardar sus salidas para el README. *(Hecho el 27 nov.: 10 bloques, dev 22/22 y prod 23/23; la alerta se dispara con `make stop-web`, sin generador de carga.)*
+- **6.3** Opcional: copiar mis datos reales del dev de la Práctica 1 (`make backup-dev` allí y restaurar aquí). *(Descartado el 27 nov. por tiempo; el 6.3 pasó a ser la prueba manual de la alerta en Telegram y el 6.4 la limpieza de volúmenes de prueba.)*
 
 ### Fase 7 · Entrega (28 y 29 nov.)
 - **7.1** README: guía de instalación y prueba, partes del proyecto, diagrama de arquitectura, y tests con sus salidas.
@@ -208,6 +210,8 @@ Tracker_Randomlocke_P2/
   - **Por qué Telegraf y no cAdvisor:** explicar con el dibujo de las dos máquinas (Ubuntu pide, `docker-desktop` tiene los contenedores) qué falló con cAdvisor, cómo se comprobó (Prometheus sin contenedores) y por qué Telegraf sí funciona (pregunta a la API). Enseñar la consulta a Prometheus con los contenedores del entorno.
   - **Recorrido por los límites:** la exposición consiste en entender el código. Por cada defensa, decir **qué se limita, dónde está en el código y cómo se demuestra** (ver «Mapa de límites para la exposición» al final de este documento). El guion puede enseñar cada fragmento con `grep -n` y a continuación su prueba.
   - **Cambio en directo:** el profesor pedirá un cambio y habrá que predecir el `plan` antes de ejecutarlo; dejar preparado un ejemplo (por ejemplo, `replicas_web = 4` en prod).
+
+  *Hecho el 28 nov.* (`scripts/demo.sh`, `make demo`): decisiones del usuario: **dos modos** (por defecto con los entornos ya levantados; `DESDE_CERO=1` destruye y recrea todo, pidiendo escribir BORRAR), el código **en la terminal y abierto en VS Code** en la línea (`code -g`), la alerta de Telegram **en paralelo** (web-2 se para en la parte de alta disponibilidad y se arranca tras mirar el móvil) y en cada parte **solo lo esencial que decir** (redes, puertos, con quién habla cada contenedor, conceptos). 12 partes; el cambio en directo es un `plan` con `-var replicas_web=4` que no se aplica. Ensayo sin pausas: 1 min 8 s.
 
   Detalles a decidir al hacerlo: la limpieza inicial pide confirmación (borra los datos de los dos entornos); `postgres:16` y `redis:7-alpine` se conservan porque los usa la P1 (`keep_locally`); el guion no imprime credenciales; y conviene un modo «sin pausas» para ensayarlo. Va después de las fases 4-6 para que incluya MinIO, la monitorización y las pruebas.
 - **7.3** Probar el README desde cero: clonar el repositorio en una carpeta limpia y seguir **solo** sus pasos, sin saltarse ninguno, como alguien que no conoce la infraestructura. Después, ensayo de la demo con `make demo`, guía de defensa y archivo comprimido para el campus.

@@ -529,3 +529,30 @@
 - **Pruebas:** tras cada borrado, Docker 29.8.1 respondiendo, 14 contenedores `tracker-*` *healthy* y 0 *unhealthy*; quedan 0 volúmenes `prueba-*`. Después, `51 passed` y `plan` «No changes» en los dos entornos.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5). Revisó los volúmenes y los borró con permiso explícito del usuario, uno a uno y comprobando Docker entre cada uno.
 - **Commit:** va con el de la fase 6.
+
+### [Paso 7.0: Revisión completa antes de la demo]
+- **Fecha:** 28 nov. 2026
+- **Archivos:** `README.md` («8 módulos» → 7), `terraform/modules/monitorizacion/grafana-alertas.yml.tftpl` y `main.tf` (comentarios que citaban subpasos ya cerrados), `terraform/modules/red/outputs.tf` (descripción que nombraba cAdvisor), `terraform/modules/balanceador/outputs.tf` y `monitorizacion/outputs.tf` (salidas `nombre` y `prometheus` que no usaba nadie, quitadas), `docs/hoja-de-ruta.md` (nota sobre la estructura final y estado de los subpasos 6.2 y 6.3).
+- **Comandos:** `git status --ignored`, `terraform fmt -check`, `make validate` en los dos entornos, búsqueda de variables y salidas sin uso, comparación de los `versions.tf`, búsqueda de comentarios viejos; `make plan`.
+- **Justificación:** dejar el proyecto coherente antes de presentarlo: el enunciado valora la organización, la simplicidad y la optimización del código.
+- **Pruebas:** `fmt` correcto; `validate` «Success!» en dev y prod; ninguna variable sin uso; los 7 `versions.tf` idénticos; secretos, estado y planes ignorados por Git. `plan`: solo se reemplaza Grafana en cada entorno (cambia un comentario del fichero de alertas que va dentro del contenedor). Pendiente de decisión del usuario: borrar `.env.dev.example` y `.env.prod.example` (de la P1; Terraform no los usa). Incidencia: una búsqueda recorrió `envs/prod` y mostró un trozo de `terraform.tfstate` (texto de las reglas de alerta, sin secretos); en adelante se excluye el estado de las búsquedas.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5). Revisión a petición del usuario y correcciones.
+- **Commit:** `chore: clean stale comments and unused outputs`
+
+### [Paso 7.2: make demo]
+- **Fecha:** 28 nov. 2026
+- **Archivos:** `scripts/demo.sh` (nuevo), `Makefile` (objetivo `demo` con `DESDE_CERO`, `SIN_PAUSAS` y `SIN_EDITOR`), `README.md` (tabla de comandos), `docs/hoja-de-ruta.md`.
+- **Comandos:** `make demo SIN_PAUSAS=1 SIN_EDITOR=1` (ensayo completo, dos veces).
+- **Justificación:** presentación semiautomática: 12 partes (código y tfvars, lo desplegado con redes y puertos, Nginx y reparto, alta disponibilidad, caché, MinIO, aislamiento, monitorización, alertas, cambio en directo con `plan -var replicas_web=4`, pruebas y resumen). Cada parte enseña el fragmento de código con su fichero y línea (y lo abre en VS Code), lo demuestra en vivo y muestra solo lo esencial que decir. No lee secretos ni el estado.
+- **Pruebas:** ensayo completo en 1 min 8 s, salida 0. Primer ensayo: las respuestas mostraban siempre la misma réplica porque cada línea hacía dos peticiones (una para el código y otra para la cabecera); corregido con una sola petición por línea. Segundo ensayo: reparto `web-3, web-2, web-1…`; con `web-2` parada, `200` alternando `web-3` y `web-1`; caché `MISS` en `web-3` y `HIT` en `web-1`; MinIO `200 image/png` y `403` ×3; aislamiento (BD, MinIO y Loki no existen para `frontend`; el Loki de prod no existe para dev); el `plan` con 4 réplicas dio lo predicho (crear `web[3]`, reemplazar Nginx y Grafana); `51 passed` en los dos entornos; `web-2` vuelve a *healthy*. Pendiente: probar con pausas y con VS Code (`code -g`) en una ejecución real.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5). Diseñó y escribió el guion según las decisiones del usuario, lo ensayó y corrigió el fallo de las dos peticiones.
+- **Commit:** `feat: add make demo guided presentation`
+
+### [Paso 7.2 (añadido): Ensayo desde cero y guion de la demo]
+- **Fecha:** 28 nov. 2026
+- **Archivos:** `docs/guion-demo.md` (nuevo: qué se ve, qué decir, por qué cada herramienta frente a sus alternativas, con quién se comunica cada contenedor y preguntas probables, parte por parte); `scripts/demo.sh` (recuentos con etiqueta en «Desde cero», sin limpiar la pantalla entre partes, modo indicado en la portada; cambios hechos sustituyendo el fichero entero para no romper las demos en marcha).
+- **Comandos:** `printf "BORRAR\n" | make demo DESDE_CERO=1 SIN_PAUSAS=1 SIN_EDITOR=1` (a petición del usuario).
+- **Justificación:** que el usuario tenga el discurso de cada pantalla, basado en una ejecución real, para tener que memorizar lo mínimo.
+- **Pruebas:** ejecución completa desde cero en 203 s, salida 0: dev `Plan: 33 to add` creado en 58 s; prod `Plan: 36 to add` creado en 53 s; 12 contenedores *healthy* en prod; reparto 3-1-2; con `web-2` parada, 9/9 `200`; caché `MISS` en `web-1` y `HIT` en `web-3`; MinIO `200` y `403` ×3; aislamiento correcto; `plan` con 4 réplicas igual a lo predicho; `51 passed` en los dos entornos. Prometheus contó 13 contenedores (los 12 en marcha y uno de un solo uso recién terminado; minutos después, 12).
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5). Ejecutó la demo desde cero y escribió el guion con la salida real.
+- **Commit:** `docs: add demo script guide`

@@ -11,7 +11,7 @@ WEB ?= 1
 # Grupo dueño del socket de Docker (cambia en cada ordenador): Telegraf lo necesita para leer la API sin ser root
 export TF_VAR_gid_docker := $(shell stat -c '%g' /var/run/docker.sock 2>/dev/null)
 
-.PHONY: help comprobar-env init fmt validate plan apply destroy output web grafana ps test test-infra logs stop-web start-web stop-cache start-cache
+.PHONY: help comprobar-env init fmt validate plan apply destroy output web grafana ps test test-infra demo logs stop-web start-web stop-cache start-cache
 
 help: ## Muestra esta ayuda
 	@awk 'BEGIN {FS = ":.*## "; print "\nUso: make <comando> ENV=dev|prod (por defecto, dev)\n"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -66,6 +66,9 @@ test: comprobar-env ## Pasa los tests de la API a través de Nginx
 
 test-infra: comprobar-env ## Pruebas de la infraestructura (puertos, reparto, alta disponibilidad, redes, alertas...)
 	@URL="$$($(TF) output -raw url)" GRAFANA="$$($(TF) output -raw grafana)" bash scripts/test-infra.sh $(ENV)
+
+demo: ## Presentación paso a paso con Enter (DESDE_CERO=1 lo recrea todo · SIN_PAUSAS=1 para ensayar · SIN_EDITOR=1 sin VS Code)
+	@DESDE_CERO="$(DESDE_CERO)" SIN_PAUSAS="$(SIN_PAUSAS)" SIN_EDITOR="$(SIN_EDITOR)" bash scripts/demo.sh
 
 logs: comprobar-env ## Últimas líneas del log de un contenedor (SERVICIO=balanceador, web-1, db...)
 	docker logs --tail 30 tracker-$(ENV)-$(SERVICIO)

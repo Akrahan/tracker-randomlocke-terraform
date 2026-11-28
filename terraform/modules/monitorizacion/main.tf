@@ -200,7 +200,7 @@ resource "docker_volume" "grafana" {
   name = "${var.prefijo}-grafana-datos"
 }
 
-# Grafana: paneles (y en la fase 5.3, alertas). Fuente de datos y panel creados al arrancar
+# Grafana: paneles, consulta de logs y alertas. Fuente de datos y panel creados al arrancar
 # (provisioning), sin configurar nada a mano. Cerrado: sin acceso anónimo ni registro, contraseña
 # sensitive, puerto solo en 127.0.0.1.
 resource "docker_container" "grafana" {
