@@ -119,47 +119,63 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 
 ## 3 · Lo desplegado: contenedores, redes y puertos
 
-**Qué se ve:**
-- `docker ps` de prod: 12 contenedores *healthy*.
-- Las 5 redes, con `internal` y quién está en cada una.
-- El código de `internal = true`.
+**Qué se ve:** `docker ps` de prod (12 contenedores en marcha), las 5 redes con `internal` y quién está en cada una, y el código de `internal = true`.
 
-**Qué decir:**
-> «En prod hay **12 contenedores**: Nginx, 3 webs, PostgreSQL, Redis, MinIO, y la monitorización (Telegraf, Prometheus, Alloy, Loki y Grafana). `healthy` significa que pasan su comprobación de salud. `preparar-db` y `subir-sprites` no salen porque son **de un solo uso**: ya terminaron.»
+**Recorrido:** contenedores → estado → puertos → redes → internas → código → cierre.
+
+**1. La tabla de contenedores**
+> «Esto es lo que hay desplegado en producción: **12 contenedores en marcha**: Nginx, tres webs, PostgreSQL, Redis, MinIO y cinco de monitorización. Hay otros dos que no salen porque son de **un solo uso**: uno prepara la base de datos y otro sube los dibujos, y ya han terminado.»
 >
-> «**Fijaos en los puertos.** Solo **dos** tienen flecha: **Nginx** (`127.0.0.1:8200->80`) y **Grafana** (`127.0.0.1:3200->3000`). Son las **dos únicas puertas**, y solo desde **este ordenador** (`127.0.0.1`), ni siquiera desde la wifi. El resto (`8000/tcp`, `5432/tcp`) es el puerto donde escuchan **dentro** de su red: **no está publicado**.»
+> «**Nginx** es la puerta de entrada a la aplicación: todo pasa por él y reparte. Las **tres webs** son copias de la aplicación: entregan la interfaz al navegador, atienden la API y son **las únicas que hablan con la base de datos y la caché**.»
+
+**2. La columna del estado**
+> «`healthy` significa que Docker comprueba cada pocos segundos que el contenedor responde. Los que solo ponen `Up` están en marcha, pero no tienen esa comprobación: en MinIO, Loki y Alloy, porque sus imágenes no traen herramientas para hacerla, y en Telegraf no la definí.»
+
+**3. Los puertos (señalar las dos flechas)**
+> «**Solo dos contenedores tienen flecha**: **Nginx en el 8200** y **Grafana en el 3200**. Son las **dos únicas puertas** desde fuera, y en `127.0.0.1`: solo se entra desde este ordenador. El resto, como las webs en el 8000 o PostgreSQL en el 5432, escuchan **dentro de Docker**, pero no están publicados. Entre ellos se hablan sin publicar nada, por estar en la misma red.»
+
+**4. Las redes**
+> «Hay **cinco redes**, una por función, y **un contenedor solo ve a los que comparten red con él**.
+> - **frontend:** Nginx y las webs; por aquí reparte las peticiones.
+> - **backend:** las webs, PostgreSQL y Redis; **solo las webs llegan a los datos**.
+> - **almacenamiento:** Nginx y MinIO, para servir los dibujos.
+> - **monitorizacion:** las cinco herramientas, apartadas de la aplicación.
+> - **grafana:** solo Grafana.
 >
-> «Hay **5 redes por función**, y **un contenedor solo ve a los de su red**:
-> - **frontend:** Nginx y las webs;
-> - **backend:** las webs, PostgreSQL y Redis; **solo las webs llegan a los datos**;
-> - **almacenamiento:** Nginx y MinIO;
-> - **monitorizacion:** los cinco de monitorización;
-> - **grafana:** solo Grafana, para publicar su puerto y **salir a Telegram**.»
->
-> «`internal = true` quita la **salida a internet**: backend, almacenamiento y monitorización no pueden sacar ni descargar nada. `internal` decide si se puede **salir**; el puerto publicado, si se puede **entrar**.»
+> **Nginx no está en backend**: es la puerta de entrada y **no puede llegar a la base de datos**.»
+
+**5. La columna `internal`**
+> «**Backend, almacenamiento y monitorización son internas**: no tienen salida a internet. **Frontend y grafana no lo son**, porque por ellas Nginx y Grafana publican su puerto (en una red interna Docker no lo publica), y además Grafana necesita salir para mandar las alertas a Telegram. Si le hubiera dado salida a toda la monitorización, la habrían tenido también Telegraf y Alloy, que tienen **acceso a Docker**.»
+
+**6. El código**
+> «Así se declara una red interna: `internal = true`. `var.prefijo` es `tracker-prod`; el mismo código crea en dev las redes `tracker-dev`.»
+
+**7. Cierre**
+> «Dev es igual, con dos webs, sin Redis y en los puertos 8100 y 3100. Cada entorno tiene sus propias redes, así que **los dos funcionan a la vez sin verse**.»
+
+**Tres ideas que no pueden faltar:** solo dos puertas hacia fuera; cada contenedor solo ve a los de su red (Nginx no llega a la base de datos); las redes internas no tienen salida a internet.
+
+**Las tres comunicaciones:** misma red para hablarse; `internal = false` para salir; puerto publicado para que entren desde fuera.
 
 **Cómo se comunica cada uno:**
 
-| Contenedor | Habla con | Por la red |
+| De → a | Dirección | Por |
 |---|---|---|
 | Navegador → Nginx | `127.0.0.1:8200` → puerto 80 | puerto publicado |
-| Nginx → webs | `tracker-prod-web-N:8000` (por nombre, DNS de Docker) | frontend |
-| Nginx → MinIO | `tracker-prod-minio:9000` | almacenamiento |
-| Webs → PostgreSQL / Redis | `tracker-prod-db:5432`, `tracker-prod-cache:6379` | backend |
-| Prometheus → Telegraf | `:9273/metrics` cada 15 s | monitorizacion |
-| Alloy → Loki | `:3100` (envía los logs) | monitorizacion |
-| Grafana → Prometheus / Loki | `:9090`, `:3100` | monitorizacion |
-| Grafana → Telegram | internet (salida) | grafana |
-| Telegraf / Alloy → Docker | el socket `/var/run/docker.sock` | (fichero montado) |
+| Nginx → webs | `tracker-prod-web-N:8000` (por nombre) | red frontend |
+| Nginx → MinIO | `tracker-prod-minio:9000` | red almacenamiento |
+| Webs → PostgreSQL / Redis | `:5432` / `:6379` | red backend |
+| Prometheus → Telegraf | `:9273/metrics` cada 15 s | red monitorizacion |
+| Alloy → Loki | `:3100` (envía los logs) | red monitorizacion |
+| Grafana → Prometheus / Loki | `:9090` / `:3100` | red monitorizacion |
+| Grafana → Telegram | internet (salida) | red grafana |
+| Telegraf / Alloy → Docker | socket `/var/run/docker.sock` | fichero montado |
 
-**Por qué así:**
-- **Red `grafana` aparte:** Grafana necesita publicar puerto y salir a Telegram. Si la red `monitorizacion` tuviera salida, también la tendrían **Telegraf y Alloy, que tienen el socket de Docker**: control total sobre Docker. Es **mínimo privilegio**.
-- **Red `almacenamiento` aparte:** si MinIO estuviera en `backend`, Nginx tendría que entrar en `backend` y vería la base de datos.
-
-**Si pregunta:**
-- *«¿Las webs ponen `8000/tcp`, están expuestas?»* → «No, no tienen flecha: Nginx les llega por dentro de la red `frontend`.»
-- *«¿Hay algún punto débil?»* → «Sí: `frontend` no es interna, porque Nginx publica ahí su puerto, así que las webs tienen salida a internet sin necesitarla. Desde fuera no se les puede entrar, pero si alguien se apoderase de una web podría sacar datos. Arreglo: una red interna aparte entre Nginx y las webs. Está apuntado en las limitaciones.»
-- *«¿Por qué `127.0.0.1` y no `0.0.0.0`?»* → «Con `0.0.0.0` entraría cualquiera de mi red. En un servidor real, solo Nginx iría a `0.0.0.0` (80/443) y Grafana seguiría cerrado, accesible por túnel SSH o VPN.»
+**Si pregunta (no decirlo si no pregunta):**
+- *«¿Por qué Grafana tiene red propia?»* → «Para publicar su puerto y salir a Telegram sin dar internet al resto de la monitorización, sobre todo a Telegraf y Alloy, que tienen el socket de Docker.»
+- *«¿Cómo llega Nginx a las webs si no publican puertos?»* → «Por la red `frontend`, usando su nombre. Publicar solo hace falta para entrar desde fuera de Docker.»
+- *«¿Hay algún punto débil?»* → «Sí: `frontend` no es interna, así que las webs tienen salida a internet sin necesitarla. No se puede entrar en ellas, pero lo arreglaría con una red interna solo entre Nginx y las webs.»
+- *«¿Por qué `127.0.0.1` y no `0.0.0.0`?»* → «Con `0.0.0.0` entraría cualquiera de mi red. En un servidor real, solo Nginx iría a `0.0.0.0` (80/443) y Grafana seguiría cerrado, por túnel SSH o VPN.»
 
 ---
 
@@ -169,16 +185,29 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 - El bloque `upstream webs` de la plantilla.
 - 6 peticiones: `web-3, web-1, web-2, web-3, web-1, web-2`.
 
+**Qué es el fichero que se abre:** `nginx.conf.tftpl` es la **plantilla** de la configuración de Nginx (`.tftpl` = *Terraform template*). `${w}` pone un valor y `%{ for … }` repite líneas. Terraform la rellena y mete el resultado dentro del contenedor; en prod quedan tres líneas `server tracker-prod-web-N:8000`.
+
+**Sobre el orden de las 6 peticiones:** puede salir 1-2-3, 3-1-2 o 3-2-1 según por dónde vaya el turno y las peticiones intercaladas. Lo que hay que señalar es que **cada web responde 2 de las 6**.
+
 **Qué decir:**
-> «Nginx es un **proxy inverso**: el navegador **solo habla con él**. Recibe la petición en su puerto 80 (8200 en el ordenador) y la reenvía a una web.»
+
+**① Al abrirse el fichero:**
+> «**Nginx es el intermediario** entre el navegador y las webs. El navegador entra por el **puerto 8200** de mi ordenador, que Docker conecta con el **puerto 80** de Nginx. Nginx elige una web, le pide la respuesta y se la devuelve al navegador, **que nunca habla directamente con las webs**.»
 >
-> «`upstream webs` es el grupo de réplicas. **Sin directiva de política, Nginx usa round-robin: por turnos.** Se ve en las 6 peticiones: 3, 1, 2, 3, 1, 2.»
+> «Esto es la **plantilla** de su configuración. **Terraform la rellena**: este bucle escribe **una línea `server` por cada web**: 2 en dev y 3 en prod. Si pongo 4 réplicas, salen 4 líneas **sin tocar el fichero**.»
+
+**② Señalando `upstream`:**
+> «`upstream webs` es el grupo de webs. Como no indico ninguna política, usa **round-robin: reparte por turnos**.»
 >
-> «Este fichero **lo genera Terraform** con `templatefile`: el bucle `%{ for w in webs }` escribe una línea `server` por réplica. Con 4 réplicas, saldrían 4 líneas, sin tocarlo a mano.»
+> «`max_fails` y `fail_timeout` sirven para la alta disponibilidad, que se ve en el siguiente punto.»
+
+**③ Señalando las 6 peticiones:**
+> «Hago 6 peticiones y miro la cabecera `X-Instancia`: **cada web responde 2**. Así se ve **en qué instancia he caído**, como pide el enunciado; en la página sale la etiqueta «Instancia: …».»
+
+**④ Por qué esta herramienta y esta política:**
+> «Elegí **Nginx** porque reparte **y además sirve los dibujos** desde MinIO, con una sola puerta.»
 >
-> «La cabecera `X-Instancia` y la etiqueta «Instancia: …» de la página dicen **en qué web he caído**, que es lo que pide el enunciado.»
->
-> «Nginx tiene más reglas: **`/sprites/` va a MinIO** y **todo lo demás (`/`) a las webs**. Elige la regla de **prefijo más largo**.»
+> «Uso **round-robin** porque las peticiones son cortas y parecidas, las webs son iguales y no guardan nada propio.»
 
 **Por qué así:**
 - **Nginx frente a HAProxy:** HAProxy reparte muy bien y comprueba las webs por su cuenta, pero **no sirve ficheros**: para los dibujos habría hecho falta además un Nginx. Con Nginx hay **una sola puerta** que hace las dos cosas.
@@ -272,30 +301,7 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 
 ---
 
-## 8 · Aislamiento: cada uno solo ve lo que necesita
-
-**Qué se ve:**
-- Las redes de Nginx (`frontend` y `almacenamiento`).
-- Desde `frontend`: el balanceador **se ve**; la BD, MinIO y Loki **no existen**.
-- Desde la monitorización de dev: el Loki de prod **no existe**.
-
-**Qué decir:**
-> «Lo compruebo **desde dentro** de las redes, con un contenedor de un solo uso. Desde `frontend`, el balanceador se ve (es el **control**: la prueba funciona). Pero la base de datos, MinIO y Loki **ni siquiera existen** para esa red.»
->
-> «**Nginx está en frontend y almacenamiento, nunca en backend: no puede llegar a la base de datos.**»
->
-> «Si alguien se apoderase de una web, vería la BD (la necesita), pero **no MinIO, ni Grafana, ni el socket de Docker**.»
->
-> «**dev y prod no se ven**: tienen redes distintas.»
->
-> «Es **defensa en profundidad**: puerto en `127.0.0.1` + red interna + usuario sin *root* + contraseña. Ninguna barrera es perfecta, así que hay varias.»
-
-**Si pregunta:**
-- *«¿Por qué hace falta el control?»* → «Para que un fallo de la propia prueba (por ejemplo, el DNS) no parezca un éxito.»
-
----
-
-## 9 · Monitorización: métricas (Telegraf → Prometheus) y logs (Alloy → Loki) en Grafana
+## 8 · Monitorización: métricas (Telegraf → Prometheus) y logs (Alloy → Loki) en Grafana
 
 **Qué se ve:**
 - La configuración de Telegraf (`[[inputs.docker]]`, filtro por `tracker-prod-*`).
@@ -314,7 +320,7 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 >
 > «**Prometheus va a pedir** las métricas a Telegraf cada 15 s (*pull*); **Alloy empuja** los logs a Loki (*push*).»
 >
-> En Grafana: «panel **Contenedores**: CPU, memoria y logs. Elijo `web-2` en el desplegable: **CPU a cero y sin logs**, porque está parada.»
+> En Grafana: «panel **Contenedores**: CPU, memoria y logs. Elijo `web-2` en el desplegable: **sus líneas se cortan y deja de escribir logs**, porque está parada.»
 >
 > «**Todo está creado desde el código** (*provisioning*): fuentes, panel y alertas. Grafana solo en `127.0.0.1`, con contraseña, sin acceso anónimo ni registro.»
 
@@ -330,7 +336,7 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 
 ---
 
-## 10 · Alertas: Grafana → Telegram (solo prod)
+## 9 · Alertas: Grafana → Telegram (solo prod)
 
 **Qué se ve:**
 - La regla `web-caida` (`unless`).
@@ -363,46 +369,7 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 
 ---
 
-## 11 · Cambio en directo: `replicas_web = 4` (solo `plan`)
-
-**Qué se ve:**
-- La predicción.
-- El plan: `web[3] will be created`, Nginx y Grafana `must be replaced`, `Plan: 3 to add, 0 to change, 2 to destroy`.
-
-**Qué decir:**
-> «**Predicción:**
-> - se **crea la web 4**;
-> - se **reemplaza Nginx**, porque su configuración lleva una línea `server` más;
-> - se **reemplaza Grafana**, porque «Web caída» pasa a esperar 4.
->
-> El resto, igual.»
->
-> «Y el plan dice **exactamente eso**: 3 a añadir (la web y los dos nuevos) y 2 a destruir (los viejos).»
->
-> «Se **reemplazan** porque su configuración va **dentro** del contenedor (`upload`) y Docker no deja cambiarla en caliente: Terraform lo destruye y lo crea en segundos. Sus datos, en volúmenes, se conservan.»
->
-> «`make plan` guarda el plan y `make apply` aplica **exactamente** ese.»
-
-**Si el profesor pide otro cambio:** predecir antes con la tabla del README §10 («Cómo cambiar cosas»).
-
----
-
-## 12 · Pruebas automáticas
-
-**Qué se ve:** `51 passed` en prod y en dev.
-
-**Qué decir:**
-> «**`make test`:** 51 pruebas de la API, **pasando por Nginx** como un usuario, en los dos entornos.»
->
-> «**`make test-infra`:** 10 bloques, uno por cada límite de la infraestructura:
-> - puertos, reparto, alta disponibilidad, caché, MinIO, redes;
-> - Grafana cerrado, monitorización con datos, alertas, secretos fuera de Git.
->
-> Resultado: **23/23 en prod y 22/22 en dev**. Las salidas están en `docs/pruebas/` y en el README.»
-
----
-
-## 13 · Resumen
+## 10 · Resumen
 
 **Qué decir** (leyendo la pantalla):
 > - «**Una sola puerta:** Nginx en `127.0.0.1`, round-robin entre 2 y 3 webs.»
@@ -413,3 +380,34 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 > - «**Infraestructura como código:** 7 módulos, un `tfvars` por entorno, `make` para todo y `plan` antes de cada cambio.»
 >
 > «**Gracias.** El README tiene la instalación, los diagramas y las salidas de las pruebas, y `docs/` el diario de todo el desarrollo.»
+
+---
+
+## Al final, fuera de la demo: tumbar la caché y todas las webs
+
+Para enseñárselo al profesor a mano, en la terminal, después del resumen. **En prod** (o en dev sin caché). Comprobado en dev el 29 nov.
+
+**1. Tumbar la caché (solo prod):**
+```
+make stop-cache ENV=prod
+```
+> «Paro Redis. La web **sigue funcionando** leyendo de PostgreSQL: la página dice **«Caché: caída»** y las respuestas llevan `X-Cache: DEGRADED`. Si dura más de un minuto, llega a Telegram la alerta **«Servicio caído: tracker-prod-cache»**.»
+
+```
+make start-cache ENV=prod
+```
+
+**2. Tumbar todas las webs:**
+```
+make stop-web WEB=all ENV=prod
+```
+> «Ahora paro **las tres**. Nginx ya no tiene a quién mandar las peticiones y responde **502 (Bad Gateway)**: la aplicación cae. Pero los **dibujos siguen respondiendo 200**, porque van a MinIO y no pasan por las webs. En un minuto llega la alerta con **las tres webs**, cada una con su nombre.»
+
+```
+make start-web WEB=all ENV=prod
+```
+> «Las vuelvo a arrancar. Nginx tarda **unos 10 segundos** en volver a usarlas, porque las tenía apartadas (`fail_timeout=10s`). Después, todo responde 200 y llega «Resuelto».»
+
+**Otras formas:** `make stop-web WEB=2` (una), `make stop-web WEB="1 3"` (varias) y lo mismo con `start-web`.
+
+**Lo que demuestra:** la alta disponibilidad tiene un límite (si caen todas, cae el servicio), la caché es una mejora y no una dependencia, y la monitorización avisa en los dos casos.

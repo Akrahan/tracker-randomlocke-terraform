@@ -592,3 +592,21 @@
 - **Pruebas:** `fmt` correcto; `plan` en dev y prod: `1 to add, 0 to change, 1 to destroy` (solo Grafana; su volumen se conserva). Pendiente: `apply` y comprobar las dos sesiones a la vez.
 - **Asistencia de IA:** Claude Code (Claude Sonnet 5.5). Explicó la causa e implementó el cambio a petición del usuario.
 - **Commit:** `fix: use a different Grafana session cookie per environment`
+
+### [Paso 7.2 (cambio): demo más corta y stop-web / start-web con varias webs]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `scripts/demo.sh` (fuera las partes de aislamiento, cambio en directo y pruebas, a petición del usuario), `Makefile` (`stop-web` y `start-web` aceptan `WEB=2`, `WEB="1 3"` o `WEB=all`), `docs/guion-demo.md` (partes renumeradas y sección final «tumbar la caché y todas las webs»), `README.md` y `docs/hoja-de-ruta.md`.
+- **Comandos:** en dev: `make stop-web WEB="1 2"`, `make stop-web WEB=all`, `curl` a la página, a `/status` y a un dibujo, `make start-web WEB=all`, `make stop-web WEB=2` / `start-web WEB=2`, `make stop-cache ENV=dev`.
+- **Justificación:** demo centrada en lo que el usuario quiere enseñar; la caída de la caché y de todas las webs se enseña aparte, a mano, al final.
+- **Pruebas:** sintaxis de la demo correcta. Con varias webs y con `all`, se paran y arrancan las indicadas. Con todas las webs paradas: página y `/status` `502` (Nginx no tiene a quién mandar), dibujo `200` (va a MinIO). Al arrancarlas, `healthy` enseguida, pero Nginx siguió dando `502` unos segundos y a los ~10 s volvió a `200` (`fail_timeout=10s`). `make stop-cache ENV=dev` falla, como debe: dev no tiene caché. La caída de Redis en prod no se ha repetido ahora para no lanzar avisos; está comprobada en el 3.4.2 (`X-Cache: DEGRADED`).
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** `feat: stop and start several or all web replicas; shorter demo`
+
+### [Paso 7.2 (añadido): make help completo]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `Makefile` (objetivos agrupados con `##@` en Desplegar, Usar y mirar, Probar, Provocar fallos y Presentación; cada uno con su descripción y un ejemplo de uso tras ` | `; cabecera con el uso, el primer paso de los secretos y el flujo normal).
+- **Comandos:** `make` (ayuda), `make -n plan ENV=prod`, `make -n stop-web WEB=all`, `make plan ENV=pord`.
+- **Justificación:** a petición del usuario, que la ayuda explique brevemente qué hace cada comando y cómo se usa.
+- **Pruebas:** la ayuda sale agrupada con un ejemplo por comando; los objetivos siguen resolviendo igual y `ENV=pord` sigue rechazándose. Solo cambian el orden en el fichero y los comentarios; las órdenes son las mismas.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** `docs: group make help with descriptions and examples`
