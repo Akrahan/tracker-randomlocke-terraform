@@ -6,6 +6,7 @@
 #   make demo DESDE_CERO=1       destruye dev y prod (¡borra sus datos!) y lo crea todo antes de empezar
 #   make demo SIN_PAUSAS=1       sin esperar a Enter (para ensayar)
 #   make demo SIN_EDITOR=1       sin abrir VS Code
+#   make demo SIN_NAVEGADOR=1    sin abrir las pestañas (webs, Grafana, Telegram)
 #
 # No lee ni muestra ningún secreto ni el estado de Terraform.
 set -uo pipefail
@@ -15,12 +16,14 @@ cd "$RAIZ" || exit 1
 DESDE_CERO="${DESDE_CERO:-}"
 SIN_PAUSAS="${SIN_PAUSAS:-}"
 SIN_EDITOR="${SIN_EDITOR:-}"
+SIN_NAVEGADOR="${SIN_NAVEGADOR:-}"
 
 # ---------------------------------------------------------------- utilidades de presentación
 N=$'\e[1m'; T=$'\e[2m'; A=$'\e[36m'; V=$'\e[32m'; R=$'\e[31m'; M=$'\e[35m'; Y=$'\e[33m'; X=$'\e[0m'
 PARTE=0
 
-pausa() { [ -n "$SIN_PAUSAS" ] && return; echo; read -r -p "${T}  ⏎ Enter para seguir${X}" _; }
+# Si la terminal se cierra, read falla: la demo se acaba (no sigue sola sin nadie delante)
+pausa() { [ -n "$SIN_PAUSAS" ] && return; echo; read -r -p "${T}  ⏎ Enter para seguir${X}" _ || salir; }
 
 parte() {
   PARTE=$((PARTE + 1)); echo; echo
@@ -61,6 +64,34 @@ peticion() {
 
 tf() { terraform -chdir="terraform/envs/$1" "${@:2}"; }
 
+# Abre una dirección en el navegador por defecto (explorer.exe desde WSL; xdg-open en Linux)
+abrir() {
+  if command -v explorer.exe >/dev/null; then explorer.exe "$1" >/dev/null 2>&1 || true
+  elif command -v xdg-open >/dev/null; then xdg-open "$1" >/dev/null 2>&1 &
+  fi
+}
+
+# ---------------------------------------------------------------- salir de verdad
+# Ctrl+C (o cerrar la terminal) termina la demo y todo lo que haya lanzado. Ctrl+Z la dejaría
+# suspendida en segundo plano (parece cerrada pero sigue viva), así que se ignora y se avisa.
+salir() {
+  trap - INT TERM HUP
+  echo; echo "${R}  Demo interrumpida.${X}"
+  pkill -P $$ 2>/dev/null   # lo que haya lanzado la demo (curl, terraform, docker run…)
+  exit 130
+}
+trap salir INT TERM HUP
+trap 'echo; echo "${Y}  Ctrl+Z no está permitido aquí: para salir, Ctrl+C.${X}"' TSTP
+
+# ---------------------------------------------------------------- una sola demo a la vez
+# Dos demos a la vez pararían webs, crearían y destruirían los mismos entornos al mismo tiempo
+# (se descartan esta misma demo y sus subprocesos, que tienen la misma línea de órdenes)
+OTRAS=$(ps -eo pid=,ppid=,args= | awk -v yo=$$ '$3 == "bash" && $4 == "scripts/demo.sh" && $1 != yo && $2 != yo {print $1}')
+if [ -n "$OTRAS" ]; then
+  echo "${R}Hay otra demo en marcha (procesos: $(echo $OTRAS | tr '\n' ' ')). Ciérrala con Ctrl+C en su terminal y vuelve a lanzar esta.${X}"
+  exit 1
+fi
+
 # ---------------------------------------------------------------- portada
 
 cat <<EOF
@@ -85,6 +116,9 @@ if [ -n "$DESDE_CERO" ]; then
   read -r -p "  Escribe BORRAR para seguir: " ok
   [ "$ok" = BORRAR ] || { echo "  Cancelado."; exit 1; }
   for e in dev prod; do tf "$e" destroy -auto-approve -input=false >/dev/null && echo "  $e destruido"; done
+  # Restos de un despliegue a medias (un contenedor de un solo uso que falló queda fuera del estado
+  # y bloquearía el borrado de su imagen): se quitan antes de borrar las imágenes propias
+  docker rm -f tracker-dev-preparar-db tracker-prod-preparar-db tracker-dev-subir-sprites tracker-prod-subir-sprites >/dev/null 2>&1
   docker image rm tracker-dev-web:latest tracker-prod-web:latest tracker-dev-sprites:latest tracker-prod-sprites:latest >/dev/null 2>&1
   echo; echo "${V}  Lo que queda del proyecto en Docker (todo lo que empieza por tracker-):${X}"
   echo "    Contenedores: $(docker ps -aq --filter name=tracker- | wc -l)"
@@ -107,6 +141,17 @@ for e in dev prod; do
   [ -n "$(docker ps -q --filter name=^tracker-$e-balanceador$)" ] || { echo "${R}Falta el entorno $e: make apply ENV=$e (o make demo DESDE_CERO=1)${X}"; exit 1; }
 done
 URL_DEV=$(tf dev output -raw url); URL=$(tf prod output -raw url)
+GRAFANA_DEV=$(tf dev output -raw grafana); GRAFANA=$(tf prod output -raw grafana)
+
+# Con los entornos listos, se abre todo lo que se enseña en la presentación (una pestaña cada uno)
+if [ -z "$SIN_NAVEGADOR" ] && [ -z "$SIN_PAUSAS" ]; then
+  echo; echo "${V}  Abriendo en el navegador:${X}"
+  for u in "$URL_DEV" "$URL" "$GRAFANA_DEV/d/contenedores" "$GRAFANA/d/contenedores" "$GRAFANA/alerting/list" "https://web.telegram.org/"; do
+    echo "    $u"; abrir "$u"; sleep 1
+  done
+  echo "    ${T}(webs de dev y prod, panel de Grafana de los dos entornos, alertas de prod y Telegram)${X}"
+  pausa
+fi
 
 # ---------------------------------------------------------------- 1. el código
 parte "El código: módulos reutilizables y un tfvars por entorno"
@@ -209,13 +254,12 @@ codigo terraform/modules/monitorizacion/telegraf.conf.tftpl '[[inputs.docker]]' 
 codigo terraform/modules/monitorizacion/alloy.config.tftpl 'discovery.docker' 0 7
 EN_PROM=$(dentro tracker-prod-monitorizacion "http://tracker-prod-prometheus:9090/api/v1/query?query=count(docker_container_mem_usage)" | grep -o '"value":\[[^]]*\]' | grep -oE '"[0-9]+"' | tr -d '"')
 echo; echo "    Prometheus tiene CPU y memoria de ${N}$EN_PROM${X} contenedores de prod (consultado desde dentro de la red monitorizacion)"
-[ -n "$SIN_PAUSAS" ] || make --no-print-directory grafana ENV=prod >/dev/null 2>&1
 decir "Telegraf y Alloy preguntan al motor de Docker por su API (el socket), como docker stats y docker logs -f." \
       "Prometheus va a PEDIR las métricas a Telegraf cada 15 s (pull); Alloy EMPUJA los logs a Loki (push)." \
       "Por qué Telegraf y no cAdvisor: con Docker Desktop + WSL, cAdvisor recibe las carpetas de Ubuntu, no las de la" \
       "  máquina donde viven los contenedores, y no ve ninguno. Telegraf pregunta a la API, que sí llega. En Linux: cAdvisor." \
       "Loki solo indexa la etiqueta container_name (~70 MiB frente a 1-2 GB de Elasticsearch)." \
-      "Grafana (abierto en el navegador): panel «Contenedores» → elige web-2 en el desplegable (CPU a cero, sin logs)." \
+      "Grafana (pestaña ya abierta): panel «Contenedores» → elige web-2 en el desplegable (CPU a cero, sin logs)." \
       "Todo creado desde el código (provisioning): fuentes, panel y alertas. Solo en 127.0.0.1, con contraseña."
 pausa
 

@@ -16,6 +16,8 @@ Sin `DESDE_CERO`, la parte 1 no sale y las demás se numeran desde el 1.
 - Grafana con la sesión iniciada en el navegador (`make grafana ENV=prod`).
 - `make demo SIN_EDITOR=1` si VS Code da problemas.
 
+**Pestañas que abre sola:** al empezar (y, con `DESDE_CERO`, en cuanto los entornos están creados), la demo abre en el navegador seis pestañas: la web de dev (`127.0.0.1:8100`) y la de prod (`8200`), el panel «Contenedores» de Grafana de dev (`3100`) y de prod (`3200`), las alertas de prod (`3200/alerting/list`) y Telegram Web. Con `SIN_NAVEGADOR=1` no las abre; en el ensayo (`SIN_PAUSAS=1`) tampoco.
+
 ---
 
 ## Portada

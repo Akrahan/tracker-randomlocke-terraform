@@ -638,7 +638,7 @@ Destruir un entorno no toca el otro.
 | `make test-infra` | Pruebas de la infraestructura |
 | `make stop-web WEB=2` · `make start-web WEB=2` | Para o arranca una réplica (alta disponibilidad, alertas) |
 | `make stop-cache` · `make start-cache` | Para o arranca Redis (solo prod) |
-| `make demo` | Presentación paso a paso: en cada parte enseña el código importante (y lo abre en VS Code), lo demuestra en vivo y espera a Enter. `DESDE_CERO=1` lo destruye y recrea todo antes; `SIN_PAUSAS=1` para ensayar; `SIN_EDITOR=1` sin abrir VS Code |
+| `make demo` | Presentación paso a paso: en cada parte enseña el código importante (y lo abre en VS Code), lo demuestra en vivo y espera a Enter. `DESDE_CERO=1` lo destruye y recrea todo antes; `SIN_PAUSAS=1` para ensayar; `SIN_EDITOR=1` sin abrir VS Code. Al empezar abre en el navegador las webs y Grafana de los dos entornos, las alertas de prod y Telegram Web (`SIN_NAVEGADOR=1` para no abrirlas) |
 
 **Por qué `make` y no `terraform` a secas:** el Makefile hace por ti cuatro cosas que habría que recordar:
 1. comprobar que el entorno es `dev` o `prod`;

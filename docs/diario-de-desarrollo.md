@@ -556,3 +556,30 @@
 - **Pruebas:** ejecución completa desde cero en 203 s, salida 0: dev `Plan: 33 to add` creado en 58 s; prod `Plan: 36 to add` creado en 53 s; 12 contenedores *healthy* en prod; reparto 3-1-2; con `web-2` parada, 9/9 `200`; caché `MISS` en `web-1` y `HIT` en `web-3`; MinIO `200` y `403` ×3; aislamiento correcto; `plan` con 4 réplicas igual a lo predicho; `51 passed` en los dos entornos. Prometheus contó 13 contenedores (los 12 en marcha y uno de un solo uso recién terminado; minutos después, 12).
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5). Ejecutó la demo desde cero y escribió el guion con la salida real.
 - **Commit:** `docs: add demo script guide`
+
+### [Paso 7.2 (añadido): la demo abre las pestañas de la presentación]
+- **Fecha:** 28 nov. 2026
+- **Archivos:** `scripts/demo.sh` (función `abrir` y apertura, al tener los entornos listos, de las webs de dev y prod, el panel de Grafana de los dos entornos, las alertas de prod y Telegram Web; opción `SIN_NAVEGADOR`; la parte de monitorización ya no abre Grafana otra vez), `Makefile` (pasa `SIN_NAVEGADOR`), `README.md` y `docs/guion-demo.md`.
+- **Comandos:** `make demo SIN_PAUSAS=1 SIN_EDITOR=1` (ensayo; en ese modo no se abren pestañas).
+- **Justificación:** a petición del usuario, tener abierto todo lo que se enseña sin buscarlo durante la presentación, en los dos modos.
+- **Pruebas:** ensayo con salida 0 y `51 passed` en los dos entornos. La apertura usa `explorer.exe`, igual que `make web` y `make grafana`, ya probados. Cambio hecho sustituyendo el fichero entero, por haber demos en marcha.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** con el de la demo.
+
+### [Paso 7.2 (corrección): borrado desde cero bloqueado y descargas que fallaban]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `scripts/sprites/subir_sprites.py` (función `descargar` con 5 intentos y esperas de 2, 4, 8 y 16 s; 8 descargas a la vez en lugar de 16), `scripts/demo.sh` (antes de borrar las imágenes propias quita los contenedores de un solo uso que hayan quedado sueltos; no arranca si hay otra demo en marcha).
+- **Comandos:** `docker ps -a`, `docker logs tracker-dev-subir-sprites`, `docker rm tracker-dev-subir-sprites`, `make plan` en los dos entornos.
+- **Justificación:** con `make demo DESDE_CERO=1`, el borrado de dev falló: «unable to delete tracker-dev-sprites:latest … container is using its referenced image». Ese contenedor era un `subir-sprites` de dev creado el 28 nov. a las 22:30 por otra demo en marcha a la vez, que terminó con código 1: 667 de 2050 descargas fallaron por cortes de red (SSL EOF y fallos de DNS), la `postcondition` paró el `apply` y el contenedor quedó fuera de lo que Terraform borra. Las tres causas: red inestable sin reintentos, varias demos en marcha a la vez (llegó a haber tres) y un borrado que no contemplaba restos de un despliegue a medias.
+- **Pruebas:** contenedor suelto borrado (exited, sin datos); la comprobación de «otra demo en marcha» detecta las dos demos antiguas del usuario y no se cuenta a sí misma (primera versión se contaba a sí misma por las subcapas de `bash`; corregido con `ps` y el proceso padre). Estado tras el borrado a medias: ningún contenedor `tracker-`; prod vacío (`plan` 36 to add); dev con solo la imagen de `subir-sprites` en su estado (`plan` 33 to add, 1 to destroy: se reemplaza al reconstruirla con el script nuevo). Un `make demo DESDE_CERO=1` limpio lo recrea todo.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5). Diagnóstico con los logs del contenedor y corrección a petición del usuario.
+- **Commit:** `fix: retry sprite downloads and harden demo cleanup`
+
+### [Paso 7.2 (corrección): Ctrl+C no paraba la demo del todo]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `scripts/demo.sh` (función `salir` con `trap` para Ctrl+C, cierre de la terminal y `kill`: avisa, termina lo que haya lanzado la demo y sale con 130; Ctrl+Z ignorado con aviso; `pausa` sale si la terminal se ha cerrado, en lugar de seguir sola).
+- **Comandos:** `ps -eo pid,ppid,stat,lstart,tty,args`; pruebas con una copia del guion con la entrada cerrada y con SIGINT; `kill` de la demo suspendida.
+- **Justificación:** una demo de las anteriores estaba en estado `T` (suspendida, típico de Ctrl+Z): parece cerrada, pero sigue viva en segundo plano y otra demo en la misma terminal se le cruza. Además, si se cerraba la terminal, `read` fallaba y la demo podía seguir sin pausas sin nadie delante (posible origen de la creación de dev de las 22:30 del 28 nov.).
+- **Pruebas:** entrada cerrada → «Demo interrumpida», salida 130; SIGINT (Ctrl+C) → «Demo interrumpida», salida 130. Una prueba con el proceso en segundo plano daba «sigue viva» porque bash ignora SIGINT en procesos lanzados en segundo plano: no era un fallo de la demo; repetida restaurando la señal, correcta. Demo suspendida (`make demo DESDE_CERO=1` de las 16:23) parada; no queda ninguna demo en marcha.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** con el de la demo.

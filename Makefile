@@ -67,8 +67,8 @@ test: comprobar-env ## Pasa los tests de la API a través de Nginx
 test-infra: comprobar-env ## Pruebas de la infraestructura (puertos, reparto, alta disponibilidad, redes, alertas...)
 	@URL="$$($(TF) output -raw url)" GRAFANA="$$($(TF) output -raw grafana)" bash scripts/test-infra.sh $(ENV)
 
-demo: ## Presentación paso a paso con Enter (DESDE_CERO=1 lo recrea todo · SIN_PAUSAS=1 para ensayar · SIN_EDITOR=1 sin VS Code)
-	@DESDE_CERO="$(DESDE_CERO)" SIN_PAUSAS="$(SIN_PAUSAS)" SIN_EDITOR="$(SIN_EDITOR)" bash scripts/demo.sh
+demo: ## Presentación paso a paso con Enter (DESDE_CERO=1 lo recrea · SIN_PAUSAS=1 ensayo · SIN_EDITOR=1 · SIN_NAVEGADOR=1)
+	@DESDE_CERO="$(DESDE_CERO)" SIN_PAUSAS="$(SIN_PAUSAS)" SIN_EDITOR="$(SIN_EDITOR)" SIN_NAVEGADOR="$(SIN_NAVEGADOR)" bash scripts/demo.sh
 
 logs: comprobar-env ## Últimas líneas del log de un contenedor (SERVICIO=balanceador, web-1, db...)
 	docker logs --tail 30 tracker-$(ENV)-$(SERVICIO)

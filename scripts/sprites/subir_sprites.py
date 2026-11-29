@@ -86,11 +86,23 @@ def url(numero: int, shiny: bool) -> str:
     return f"{ORIGEN}/{carpeta}{numero}.png"
 
 
+def descargar(direccion: str, intentos: int = 5) -> bytes:
+    """Descarga con reintentos: un corte de red o de DNS pasajero no debe dejar un dibujo sin subir
+    (el 28 nov. una conexión inestable dio 667 errores de 2050 y paró el despliegue)."""
+    for intento in range(1, intentos + 1):
+        try:
+            with urllib.request.urlopen(direccion, timeout=20) as respuesta:
+                return respuesta.read()
+        except Exception:
+            if intento == intentos:
+                raise
+            time.sleep(2 ** intento)  # espera 2, 4, 8 y 16 s antes de cada reintento
+
+
 def subir(trabajo: tuple[int, bool]) -> str:
     numero, shiny = trabajo
     try:
-        with urllib.request.urlopen(url(numero, shiny), timeout=20) as respuesta:
-            imagen = Image.open(io.BytesIO(respuesta.read())).convert("RGBA")
+        imagen = Image.open(io.BytesIO(descargar(url(numero, shiny)))).convert("RGBA")
         caja = imagen.getchannel("A").getbbox()
         if caja:
             imagen = imagen.crop(caja)
@@ -116,7 +128,7 @@ def main() -> None:
     pendientes = [t for t in trabajos if clave(*t) not in ya_estan]
     print(f"en el bucket: {len(ya_estan)} · por subir: {len(pendientes)}")
 
-    with ThreadPoolExecutor(max_workers=16) as hilos:
+    with ThreadPoolExecutor(max_workers=8) as hilos:  # 8 a la vez: rápido sin saturar la conexión
         resultados = list(zip(pendientes, hilos.map(subir, pendientes)))
 
     subidos = sum(r == "subido" for _, r in resultados)
