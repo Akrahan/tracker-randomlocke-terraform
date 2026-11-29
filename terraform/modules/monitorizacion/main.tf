@@ -222,6 +222,9 @@ resource "docker_container" "grafana" {
     "GF_NEWS_NEWS_FEED_ENABLED=false",
     # Sin /metrics: respondía sin contraseña con cifras internas de Grafana y nadie lo usa
     "GF_METRICS_ENABLED=false",
+    # El navegador separa las cookies por dirección, no por puerto: con el nombre por defecto,
+    # entrar en el Grafana de prod (127.0.0.1:3200) cerraba la sesión del de dev (:3100)
+    "GF_AUTH_LOGIN_COOKIE_NAME=${var.prefijo}-sesion",
   ]
 
   upload {

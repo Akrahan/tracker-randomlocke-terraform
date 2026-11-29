@@ -583,3 +583,12 @@
 - **Pruebas:** entrada cerrada → «Demo interrumpida», salida 130; SIGINT (Ctrl+C) → «Demo interrumpida», salida 130. Una prueba con el proceso en segundo plano daba «sigue viva» porque bash ignora SIGINT en procesos lanzados en segundo plano: no era un fallo de la demo; repetida restaurando la señal, correcta. Demo suspendida (`make demo DESDE_CERO=1` de las 16:23) parada; no queda ninguna demo en marcha.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5).
 - **Commit:** con el de la demo.
+
+### [Paso 7.2 (corrección): las sesiones de los dos Grafana se pisaban]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `terraform/modules/monitorizacion/main.tf` (`GF_AUTH_LOGIN_COOKIE_NAME=${var.prefijo}-sesion` en el `env` de Grafana); `docs/conceptos-para-estudiar.md`.
+- **Comandos:** `terraform fmt -check`, `make plan` en los dos entornos.
+- **Justificación:** el navegador separa las cookies por dirección y no por puerto, y los dos Grafana usaban `grafana_session` en `127.0.0.1`: entrar en uno cerraba la sesión del otro, justo con las dos pestañas que abre `make demo`. Un nombre por entorno lo resuelve sin tener que usar direcciones distintas.
+- **Pruebas:** `fmt` correcto; `plan` en dev y prod: `1 to add, 0 to change, 1 to destroy` (solo Grafana; su volumen se conserva). Pendiente: `apply` y comprobar las dos sesiones a la vez.
+- **Asistencia de IA:** Claude Code (Claude Sonnet 5.5). Explicó la causa e implementó el cambio a petición del usuario.
+- **Commit:** `fix: use a different Grafana session cookie per environment`
