@@ -610,3 +610,12 @@
 - **Pruebas:** la ayuda sale agrupada con un ejemplo por comando; los objetivos siguen resolviendo igual y `ENV=pord` sigue rechazándose. Solo cambian el orden en el fichero y los comentarios; las órdenes son las mismas.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5).
 - **Commit:** `docs: group make help with descriptions and examples`
+
+### [Paso 7.2 (cambio): la demo dice qué contar del código y de la terminal]
+- **Fecha:** 29 nov. 2026
+- **Archivos:** `scripts/demo.sh` (función nueva `explica`: «📄 Qué contar de este código», justo debajo de cada trozo de código; `decir` pasa a «🗣 Qué contar», después de lo que sale en la terminal; las dos admiten líneas de continuación; textos de todas las partes reescritos con lo aclarado al preparar el guion: puertos frente a `internal`, `healthy`, Nginx como intermediario, X-Instancia, MISS/HIT, sprites, Telegraf frente a cAdvisor, pasar lista en la alerta; parte «desde cero» con `init`, `plan`, `apply` y el orden de creación).
+- **Comandos:** `make demo SIN_PAUSAS=1 SIN_EDITOR=1` (dos ensayos).
+- **Justificación:** a petición del usuario, que de un vistazo sepa qué decir tanto cuando se abre un fichero como cuando sale un resultado.
+- **Pruebas:** ensayos con salida 0; reparto 3-2-1; con web-2 parada, 9/9 `200`; `MISS` en web-3 y `HIT` en web-1; MinIO `200` y tres `403`; Prometheus con 12 contenedores.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** `docs: richer speaker notes in make demo`

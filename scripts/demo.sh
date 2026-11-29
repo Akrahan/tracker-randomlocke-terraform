@@ -32,8 +32,11 @@ parte() {
   echo "${N}${A}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${X}"
 }
 
-# Lo esencial que hay que decir (una idea por línea)
-decir() { echo; echo "${N}${M}  Qué contar:${X}"; for l in "$@"; do echo "${M}   • $l${X}"; done; }
+# Lo que hay que decir de lo que sale en la terminal (una idea por línea)
+decir() { echo; echo "${N}${M}  🗣  Qué contar:${X}"; for l in "$@"; do case "$l" in "  "*) echo "${M}     ${l#  }${X}" ;; *) echo "${M}   • $l${X}" ;; esac; done; }
+
+# Lo que hay que decir del código que se acaba de abrir (va justo debajo de cada trozo)
+explica() { echo "${N}${Y}  📄 Qué contar de este código:${X}"; for l in "$@"; do case "$l" in "  "*) echo "${Y}     ${l#  }${X}" ;; *) echo "${Y}   ▸ $l${X}" ;; esac; done; }
 
 # Enseña el trozo de un fichero alrededor de la primera línea que contiene PATRON y lo abre en VS Code
 # Uso: codigo FICHERO PATRON [líneas antes] [líneas después]
@@ -124,8 +127,10 @@ if [ -n "$DESDE_CERO" ]; then
   echo "    Contenedores: $(docker ps -aq --filter name=tracker- | wc -l)"
   echo "    Redes:        $(docker network ls -q --filter name=tracker- | wc -l)"
   echo "    Volúmenes:    $(docker volume ls -q --filter name=tracker- | wc -l)"
-  decir "Cero contenedores, redes y volúmenes: no hay nada creado a mano." \
-        "Ahora Terraform lo crea todo: primero dev y luego prod (varios minutos)."
+  decir "Parto DE CERO: 0 contenedores, 0 redes, 0 volúmenes del proyecto. Nada creado a mano." \
+        "Se han borrado también los DATOS: partidas (PostgreSQL) y dibujos (MinIO), y mis imágenes propias." \
+        "  Las imágenes públicas (PostgreSQL, Nginx, Grafana…) se conservan: no hay que volver a descargarlas." \
+        "Ahora Terraform lo crea TODO desde el código: primero dev y luego prod (unos 2 minutos)."
   pausa
   for e in dev prod; do
     INICIO=$(date +%s)
@@ -134,6 +139,15 @@ if [ -n "$DESDE_CERO" ]; then
     make --no-print-directory apply ENV=$e | tail -4 | sed 's/^/    /'
     echo "    ${V}$e creado en $(( $(date +%s) - INICIO )) s${X}"
   done
+  decir "init → prepara el entorno: el provider de Docker (traductor Terraform-Docker) y los módulos." \
+        "plan → compara el código con lo que existe y propone: 33 recursos en dev, 36 en prod" \
+        "  (prod: 1 web más + Redis, imagen y contenedor; el código es el mismo, cambia el tfvars)." \
+        "apply → aplica EXACTAMENTE ese plan." \
+        "Orden: no el del fichero; Terraform lo DEDUCE de las dependencias y hace en paralelo lo independiente:" \
+        "  redes/volúmenes → PostgreSQL (espera a healthy) → preparar-db crea las tablas UNA vez → webs;" \
+        "  a la vez MinIO → subir-sprites sube los 2050 dibujos; después Nginx y la monitorización." \
+        "  Si un script de inicialización falla, una postcondition PARA el despliegue." \
+        "Al acabar: web en 8100 (dev) y 8200 (prod), Grafana en 3100 y 3200. Los dos entornos a la vez."
   pausa
 fi
 
@@ -156,144 +170,178 @@ fi
 # ---------------------------------------------------------------- 1. el código
 parte "El código: módulos reutilizables y un tfvars por entorno"
 ejecutar "find terraform/modules -maxdepth 1 -mindepth 1 -type d | sort | sed 's#terraform/modules/##' | paste -sd' '"
+decir "7 MÓDULOS = 7 piezas: red, base_datos, web, cache, balanceador, storage, monitorizacion." \
+      "Un módulo es una pieza con HUECOS (variables): no sabe si es dev o prod." \
+      "dev y prod usan LOS MISMOS módulos."
 codigo terraform/envs/prod/main.tf 'module "web"' 1 14
+explica "Esto es envs/prod/main.tf: MONTA el entorno llamando a los módulos (no crea contenedores él)." \
+        "source → qué módulo uso (modules/web)." \
+        "prefijo → todo se llama tracker-prod-… (dev y prod no chocan)." \
+        "module.red.frontend, module.base_datos.host → la SALIDA de un módulo es la ENTRADA de otro." \
+        "  De esas conexiones Terraform DEDUCE EL ORDEN (no del orden del fichero); lo independiente va en paralelo." \
+        "db_usuario / db_password → vienen de secrets.auto.tfvars (fuera de Git), sensitive: nunca se ven." \
+        "replicas → nº de webs (dentro del módulo: count). cache_host → si hay caché, dónde está Redis."
 echo; echo "${V}  \$ diff dev/terraform.tfvars prod/terraform.tfvars${X}"
 diff terraform/envs/dev/terraform.tfvars terraform/envs/prod/terraform.tfvars | grep '^[<>]' | sed 's/^</    dev  /; s/^>/    prod /'
-decir "7 módulos (red, base_datos, web, cache, balanceador, storage, monitorizacion): dev y prod llaman a los MISMOS." \
-      "envs/dev/main.tf y envs/prod/main.tf son idénticos; lo único que cambia es terraform.tfvars." \
-      "Las salidas de un módulo son entradas de otro (module.web.nombres → balanceador): Terraform deduce el orden." \
-      "Contraseñas en secrets.auto.tfvars (fuera de Git), variables sensitive: el plan enseña (sensitive value)."
+decir "main.tf IGUAL en dev y prod: lo ÚNICO que cambia es terraform.tfvars." \
+      "prod: 3 webs (dev 2) · caché sí · docs apagadas · puertos 8200/3200 (dev 8100/3100) · Telegram sí." \
+      "Por eso el plan dio 33 recursos en dev y 36 en prod: 1 web más + Redis (imagen y contenedor)." \
+      "Para tener 4 webs NO toco ningún módulo: cambio un número aquí." \
+      "Frase: «mismo código, dos entornos distintos»."
 pausa
 
 # ---------------------------------------------------------------- 2. lo desplegado
 parte "Lo desplegado: contenedores, redes y puertos"
 ejecutar "docker ps --filter name=tracker-prod- --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'"
+decir "12 contenedores en prod: Nginx, 3 webs, PostgreSQL, Redis, MinIO y 5 de monitorización." \
+      "  (preparar-db y subir-sprites no salen: son de un solo uso y ya terminaron)." \
+      "Nginx = la PUERTA: todo pasa por él y reparte. Webs = copias de la app: dan la interfaz, atienden la API" \
+      "  y son las ÚNICAS que hablan con la base de datos y la caché." \
+      "healthy = Docker comprueba que responde. Solo «Up» = en marcha sin comprobación" \
+      "  (MinIO, Loki, Alloy: su imagen no trae herramientas para hacerla; Telegraf: no la definí)." \
+      "PUERTOS: solo 2 con flecha → Nginx 127.0.0.1:8200->80 y Grafana 127.0.0.1:3200->3000 = las 2 únicas puertas." \
+      "  127.0.0.1 = solo desde este ordenador. Sin flecha (8000/tcp, 5432/tcp) = escucha DENTRO de Docker, no publicado."
 echo; echo "${V}  Redes de prod (internal = sin salida a internet):${X}"
 for r in frontend backend almacenamiento monitorizacion grafana; do
   printf "    %-32s internal=%s  ·  %s\n" "tracker-prod-$r" "$(docker network inspect -f '{{.Internal}}' tracker-prod-$r)" \
     "$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' tracker-prod-$r | tr ' ' '\n' | sed 's/tracker-prod-//' | grep . | sort | paste -sd' ')"
 done
+decir "5 redes por función. Un contenedor SOLO VE a los que comparten red con él (sin publicar puertos)." \
+      "frontend: Nginx y webs (reparto) · backend: webs, PostgreSQL y Redis (SOLO las webs llegan a los datos)" \
+      "almacenamiento: Nginx y MinIO (dibujos) · monitorizacion: las 5 herramientas · grafana: solo Grafana." \
+      "Nginx NO está en backend → no puede llegar a la base de datos." \
+      "Internas (sin internet): backend, almacenamiento, monitorizacion. No internas: frontend y grafana" \
+      "  (ahí Nginx y Grafana publican su puerto; Grafana además sale a Telegram)." \
+      "Grafana con red propia: si toda la monitorización tuviera internet, también Telegraf y Alloy (acceso a Docker)."
 codigo terraform/modules/red/main.tf 'resource "docker_network" "backend"' 0 3
-decir "Solo 2 contenedores publican puerto, y en 127.0.0.1: Nginx (8200) y Grafana (3200). El resto, ninguno." \
-      "5 redes por función: frontend (Nginx↔webs), backend (webs↔PostgreSQL/Redis), almacenamiento (Nginx↔MinIO)," \
-      "  monitorizacion (Telegraf, Prometheus, Alloy, Loki, Grafana) y grafana (solo Grafana, salida a Telegram)." \
-      "Un contenedor solo ve a los de su red. internal = true: sin salida a internet (backend, almacenamiento, monitorizacion)." \
-      "dev es igual con otros nombres (tracker-dev-…) y puertos (8100, 3100): los dos a la vez."
+explica "Así se declara una red: name = \${var.prefijo}-backend → tracker-prod-backend (en dev, tracker-dev-backend)." \
+        "internal = true → SIN SALIDA a internet." \
+        "internal decide si se puede SALIR; el puerto publicado decide si se puede ENTRAR. Son cosas distintas." \
+        "Para hablar entre contenedores basta con estar en la misma red."
+decir "dev es igual: tracker-dev-…, 2 webs, sin Redis, puertos 8100/3100. Cada entorno sus redes → no se ven."
 pausa
 
 # ---------------------------------------------------------------- 3. balanceador
 parte "Nginx: única puerta y reparto round-robin"
 codigo terraform/modules/balanceador/nginx.conf.tftpl 'upstream webs' 0 7
+explica "Esto es la PLANTILLA de la configuración de Nginx (.tftpl): Terraform la rellena y la mete en el contenedor." \
+        "upstream webs → el grupo de webs entre las que reparte." \
+        "Sin directiva de política → ROUND-ROBIN: por turnos." \
+        "%{ for w in webs } → bucle: una línea 'server' por web (2 en dev, 3 en prod; con 4 réplicas, 4 líneas)." \
+        "server \${w}:8000 → nombre de la web y su puerto (por la red frontend)." \
+        "resolve → vuelve a preguntar la IP por si la web se recrea · max_fails=2 fail_timeout=10s → la aparta 10 s si falla."
 echo; echo "${V}  \$ 6 peticiones a $URL/status → cabecera X-Instancia:${X}"
 for _ in $(seq 6); do echo "    $(peticion "$URL/status" | cut -d' ' -f2)"; done
-decir "Nginx es un proxy inverso: el navegador solo habla con él (puerto 80 dentro, 127.0.0.1:8200 fuera)." \
-      "upstream webs = las réplicas. Sin directiva de política → round-robin: por turnos 1, 2, 3, 1…" \
-      "Terraform genera este fichero (templatefile): un bucle escribe un 'server' por réplica de replicas_web." \
-      "Por qué round-robin: peticiones cortas y réplicas iguales; la app no guarda nada en cada web (sin estado)." \
-      "La web enseña en qué instancia has caído: cabecera X-Instancia y la etiqueta «Instancia: …» de la página."
+decir "Nginx es el INTERMEDIARIO: el navegador entra por el 8200 de mi ordenador → Docker lo pasa al 80 de Nginx" \
+      "  → Nginx elige una web, le pide la respuesta y la devuelve. El navegador nunca habla con las webs." \
+      "6 peticiones: CADA WEB RESPONDE 2 → está repartiendo (el orden puede variar)." \
+      "X-Instancia = la web que ha contestado. En la página: «Instancia: …» (lo pide el enunciado; recargar y cambia)." \
+      "Por qué Nginx: reparte Y sirve los dibujos de MinIO, con una sola puerta." \
+      "Por qué round-robin: peticiones cortas y parecidas, webs iguales y sin datos propios."
 pausa
 
 # ---------------------------------------------------------------- 4. alta disponibilidad (deja web-2 parada para la alerta)
 parte "Alta disponibilidad: se cae una web y nadie lo nota"
 codigo terraform/modules/balanceador/nginx.conf.tftpl 'proxy_next_upstream error' 2 3
+explica "proxy_next_upstream → si la web que toca falla, Nginx LO INTENTA CON OTRA (como mucho 3 intentos)." \
+        "Cuenta como fallo: no conecta, tarda demasiado, o responde 502/504." \
+        "NO reintenta con 503: es el error de la app cuando cae la BD, común a todas (otra web no lo arreglaría)." \
+        "proxy_connect_timeout 2s → espera 2 s a conectar, no los 60 s de serie."
 codigo terraform/modules/web/main.tf 'restart = "unless-stopped"' 1 7
+explica "restart = unless-stopped → si una web SE CAE SOLA, Docker la vuelve a arrancar." \
+        "  (salvo si la paro yo a propósito, como ahora: por eso web-2 seguirá parada)." \
+        "must_run = false → lo descubrí probando: con el valor por defecto, un terraform plan BORRABA un contenedor parado."
 ejecutar "make --no-print-directory stop-web WEB=2 ENV=prod"
 PARADA=$(date +%H:%M)
 echo; echo "${V}  \$ 9 peticiones con web-2 parada:${X}"
 for _ in $(seq 9); do echo "    $(peticion "$URL/status" | cut -d' ' -f1,2)"; done
-decir "web-2 está parada y todas las respuestas son 200: Nginx reintenta en otra web (proxy_next_upstream)." \
-      "max_fails=2 fail_timeout=10s: tras 2 fallos la aparta 10 s; proxy_connect_timeout 2s: no espera 60 s." \
-      "restart = unless-stopped: si una web se cae sola, Docker la levanta. must_run = false: un plan no borra la parada." \
-      "web-2 se queda parada A PROPÓSITO (desde las $PARADA): en 2-4 min llegará la alerta a Telegram."
+decir "Paro la web 2: las 9 peticiones responden 200 (todo bien), solo de la web 1 y la 3." \
+      "El usuario NO SE ENTERA de que falta una web." \
+      "web-2 se queda parada A PROPÓSITO (desde las $PARADA): en 2-4 min llegará la alerta a Telegram (parte de alertas)." \
+      "Límite: todo en una máquina; si cae la máquina, cae todo. Alta disponibilidad real = varias máquinas."
 pausa
 
 # ---------------------------------------------------------------- 5. caché
 parte "Caché compartida (Redis, solo prod)"
 codigo terraform/envs/prod/main.tf 'count  = var.cache_activada' 3 4
+explica "count = var.cache_activada ? 1 : 0 → prod: 1 Redis · dev: 0 (no existe). Mismo código." \
+        "red_backend → Redis está en backend: solo lo ven las webs." \
+        "password → contraseña de secrets.auto.tfvars (sensitive). Redis no guarda nada en disco: es una caché."
 RUN=$(curl -s -X POST "$URL/runs" -H 'Content-Type: application/json' -d '{"name":"ZZ demo"}' | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
 echo; echo "${V}  \$ dos lecturas del equipo de una partida de prueba:${X}"
 for i in 1 2; do read -r _ INST CACHE < <(peticion "$URL/runs/$RUN/team"); echo "    lectura $i: X-Cache=$CACHE · $INST"; done
 curl -s -o /dev/null -X DELETE "$URL/runs/$RUN"
-decir "count = var.cache_activada ? 1 : 0 → Redis existe en prod y no en dev, con el mismo código." \
-      "MISS en una web y HIT en otra: todas las réplicas usan el MISMO Redis (red backend)." \
-      "Si Redis cae, la web sigue desde PostgreSQL (X-Cache: DEGRADED). Redis con contraseña y sin disco."
+decir "Redis guarda en memoria lo que se pide a menudo, para no ir siempre a PostgreSQL." \
+      "MISS = no estaba: se lee de PostgreSQL y se guarda en Redis. HIT = ya estaba: se coge de Redis." \
+      "Una web lo GUARDA y OTRA lo APROVECHA → todas usan el MISMO Redis." \
+      "Dura 30 s (equipo) / 1 h (catálogos). Al modificar el equipo se borra de la caché, para que no quede viejo." \
+      "Redis NO está caído en la demo (solo la web 2). Si cayera, la web seguiría desde PostgreSQL (lo enseño al final)."
 pausa
 
 # ---------------------------------------------------------------- 6. MinIO
 parte "Dibujos (sprites) en MinIO, a través de Nginx y solo para leer"
 codigo terraform/modules/balanceador/nginx.conf.tftpl 'location /sprites/' 0 6
+explica "location /sprites/ → lo que empiece por /sprites/ va a MinIO; todo lo demás (/), a las webs." \
+        "  Nginx elige la regla de prefijo MÁS LARGO (la más concreta)." \
+        "limit_except GET { deny all; } → solo deja LEER; subir o borrar → 403." \
+        "proxy_pass http://minio/sprites/ → /sprites/25.png = bucket «sprites», fichero «25.png»."
 codigo scripts/sprites/subir_sprites.py 'POLITICA = {' 1 8
+explica "Política del bucket (2.ª protección, en MinIO): solo s3:GetObject = leer un dibujo por su nombre." \
+        "Sin listar, sin subir, sin borrar. Si una protección fallara, queda la otra."
 echo; echo "${V}  \$ GET, PUT, DELETE y listar en /sprites/:${X}"
 echo "    GET 25.png → $(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$URL/sprites/25.png")"
 echo "    PUT        → $(curl -s -o /dev/null -w '%{http_code}' -X PUT --data x "$URL/sprites/x.png")"
 echo "    DELETE     → $(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$URL/sprites/25.png")"
 echo "    listar     → $(curl -s -o /dev/null -w '%{http_code}' "$URL/sprites/")"
-decir "Nginx elige la regla de prefijo más largo: /sprites/… va a MinIO, todo lo demás (/) a las webs." \
-      "MinIO simula Amazon S3: bucket «sprites» con 2050 PNG; una sola copia para todas las réplicas." \
-      "Solo lectura en dos capas: Nginx (limit_except GET → 403) y la política del bucket (solo s3:GetObject)." \
-      "MinIO no publica puertos y está en la red almacenamiento: Nginx llega a él sin entrar en backend." \
-      "Los dibujos los sube una vez el contenedor de un solo uso subir-sprites (script de inicialización)."
+decir "Sprites = DIBUJOS de los Pokémon (2050 PNG): los ficheros estáticos de la app." \
+      "Están en MinIO, que SIMULA AMAZON S3: una sola copia para todas las webs (las webs no guardan nada)." \
+      "Leer un dibujo → 200. Subir, borrar o listar → 403 PROHIBIDO." \
+      "MinIO no publica puertos: solo se llega por Nginx, por la red almacenamiento." \
+      "Los sube UNA VEZ el script de inicialización subir-sprites al desplegar (de PokeAPI, con reintentos)." \
+      "Por qué esta imagen: la oficial de MinIO ya no se publica; uso la de Chainguard, fijada por su huella."
 pausa
 
-# ---------------------------------------------------------------- 7. aislamiento
-parte "Aislamiento: cada uno solo ve lo que necesita"
-codigo terraform/modules/balanceador/main.tf 'networks_advanced' 0 7
-echo; echo "${V}  Desde la red frontend (donde está Nginx):${X}"
-for h in balanceador db minio loki; do resuelve tracker-prod-frontend tracker-prod-$h && echo "    tracker-prod-$h → ${V}se ve${X}" || echo "    tracker-prod-$h → ${R}no existe para esta red${X}"; done
-echo "${V}  Desde la monitorización de dev hacia prod:${X}"
-resuelve tracker-dev-monitorizacion tracker-prod-loki && echo "    tracker-prod-loki → se ve" || echo "    tracker-prod-loki → ${R}no existe para dev${X}"
-decir "Nginx está en frontend y almacenamiento, NUNCA en backend: no puede llegar a la base de datos." \
-      "Si alguien se apoderase de una web, vería la BD (la necesita), pero no MinIO, ni Grafana, ni el socket de Docker." \
-      "dev y prod tienen redes distintas: no se ven entre sí." \
-      "Defensa en profundidad: puerto en 127.0.0.1 + red interna + usuario sin root + contraseña."
-pausa
-
-# ---------------------------------------------------------------- 8. monitorización y logs
+# ---------------------------------------------------------------- 7. monitorización y logs
 parte "Monitorización: métricas (Telegraf → Prometheus) y logs (Alloy → Loki) en Grafana"
 codigo terraform/modules/monitorizacion/telegraf.conf.tftpl '[[inputs.docker]]' 0 4
+explica "Telegraf recoge CPU, MEMORIA y ESTADO de cada contenedor." \
+        "endpoint = docker.sock → SE LO PREGUNTA A DOCKER por su API, como docker stats." \
+        "container_name_include = tracker-prod-* → solo los de ESTE entorno."
 codigo terraform/modules/monitorizacion/alloy.config.tftpl 'discovery.docker' 0 7
+explica "Alloy recoge los LOGS de cada contenedor, también preguntando a Docker (como docker logs -f)." \
+        "filter … tracker-prod- → solo los de este entorno."
 EN_PROM=$(dentro tracker-prod-monitorizacion "http://tracker-prod-prometheus:9090/api/v1/query?query=count(docker_container_mem_usage)" | grep -o '"value":\[[^]]*\]' | grep -oE '"[0-9]+"' | tr -d '"')
 echo; echo "    Prometheus tiene CPU y memoria de ${N}$EN_PROM${X} contenedores de prod (consultado desde dentro de la red monitorizacion)"
-decir "Telegraf y Alloy preguntan al motor de Docker por su API (el socket), como docker stats y docker logs -f." \
-      "Prometheus va a PEDIR las métricas a Telegraf cada 15 s (pull); Alloy EMPUJA los logs a Loki (push)." \
-      "Por qué Telegraf y no cAdvisor: con Docker Desktop + WSL, cAdvisor recibe las carpetas de Ubuntu, no las de la" \
-      "  máquina donde viven los contenedores, y no ve ninguno. Telegraf pregunta a la API, que sí llega. En Linux: cAdvisor." \
-      "Loki solo indexa la etiqueta container_name (~70 MiB frente a 1-2 GB de Elasticsearch)." \
-      "Grafana (pestaña ya abierta): panel «Contenedores» → elige web-2 en el desplegable (CPU a cero, sin logs)." \
-      "Todo creado desde el código (provisioning): fuentes, panel y alertas. Solo en 127.0.0.1, con contraseña."
+decir "2 cadenas: MÉTRICAS Telegraf → Prometheus (guarda 7 días) · LOGS Alloy → Loki (guarda 7 días)." \
+      "GRAFANA lo enseña todo en una pantalla y avisa. Prometheus PIDE (pull, cada 15 s); Alloy EMPUJA (push)." \
+      "Grafana (pestaña abierta) → panel «Contenedores» → elegir tracker-prod-web-2: su línea se CORTA y no escribe logs." \
+      "Todo creado desde el código (provisioning). Grafana solo en 127.0.0.1 y con contraseña." \
+      "POR QUÉ TELEGRAF Y NO cAdvisor: con Docker Desktop, las órdenes se dan desde Ubuntu y los contenedores" \
+      "  viven en OTRA máquina; cAdvisor miraba en el sitio equivocado y no veía ninguno. Telegraf pregunta a Docker." \
+      "  En un servidor Linux usaría cAdvisor." \
+      "Por qué no ELK: pesa mucho más (1-2 GB solo Elasticsearch). Loki solo indexa el nombre del contenedor (~70 MiB)."
 pausa
 
-# ---------------------------------------------------------------- 9. alertas
+# ---------------------------------------------------------------- 8. alertas
 parte "Alertas: Grafana → Telegram (solo prod)"
 codigo terraform/modules/monitorizacion/grafana-alertas.yml.tftpl 'uid: web-caida' 0 16
+explica "Regla «Web caída». Funciona como PASAR LISTA:" \
+        "  \${webs_esperadas} → las webs que DEBERÍAN estar (web-1, 2 y 3, sale de replicas_web)." \
+        "  unless … uptime_ns → QUITA las que Telegraf ve encendidas. Lo que queda = las caídas, CON SU NOMBRE." \
+        "Grafana la revisa cada 30 s y espera 1 min para confirmarla (no avisa por un reinicio de segundos)."
 codigo terraform/modules/monitorizacion/main.tf 'dynamic "upload"' 2 10
-decir "4 reglas: web caída, servicio caído, CPU alta (80 % de un núcleo, 2 min) y errores 5xx (contados en los logs, Loki)." \
-      "Web caída pasa lista: webs esperadas (desde replicas_web) menos las que Telegraf ve → dice CUÁL falta." \
-      "Telegram solo en prod: telegram_activado en el tfvars; con dynamic, en dev el bloque ni existe." \
-      "Token y chat: variables sensitive en secrets.auto.tfvars. Grafana sale a internet por su red; no se abre ningún puerto." \
-      "${N}MIRA EL MÓVIL${X}${M}: «🔴 Problemas (1) · tracker-prod-web-2 no está en marcha» (web-2 parada desde las $PARADA)."
+explica "dynamic + telegram_activado → el aviso a Telegram SOLO EXISTE EN PROD; en dev ni se crea." \
+        "token y chat_id → SECRETOS (sensitive, en secrets.auto.tfvars). Nunca en el código ni en GitHub." \
+        "Grafana SALE a internet por su red: no se abre ningún puerto."
+decir "4 reglas: web caída, servicio caído (Nginx, BD, MinIO, Redis), CPU alta (80 % de un núcleo, 2 min)" \
+      "  y errores 5xx (contados en los LOGS, con Loki)." \
+      "dev no avisa al móvil: se rompe a menudo con las pruebas y acabaría ignorando los avisos." \
+      "${N}MIRA EL MÓVIL${X}${M}: «🔴 Problemas (1) · tracker-prod-web-2 no está en marcha» (parada desde las $PARADA)." \
+      "Si no ha llegado: pestaña de alertas de Grafana → «Web caída» en Firing (falta solo el envío)." \
+      "${N}ESPERA A QUE LLEGUE antes de Enter${X}${M}: el Enter arranca la web 2."
 pausa
 ejecutar "make --no-print-directory start-web WEB=2 ENV=prod"
-echo "    ${T}En unos 5 minutos llegará «✅ Resuelto (1)».${X}"
-pausa
-
-# ---------------------------------------------------------------- 10. cambio en directo
-parte "Cambio en directo: ¿qué pasa con replicas_web = 4 en prod? (solo plan, no se aplica)"
-decir "Predicción: se crea web-4; se reemplaza Nginx (una línea 'server' más) y Grafana (Web caída espera 4)."
-echo; echo "${V}  \$ terraform plan -var replicas_web=4   (sin guardar ni aplicar)${X}"
-tf prod plan -var replicas_web=4 -lock=false -input=false -no-color 2>&1 | grep -E '^  # |^Plan:' | sed 's/^/    /'
-decir "El plan compara código, estado y realidad, y propone el mínimo de cambios." \
-      "Nginx y Grafana se reemplazan porque su configuración va dentro del contenedor (upload): no se cambia en caliente." \
-      "make plan guarda el plan y make apply aplica exactamente ese: se aplica lo que se ha revisado."
-pausa
-
-# ---------------------------------------------------------------- 11. pruebas
-parte "Pruebas automáticas"
-ejecutar "make --no-print-directory test ENV=prod | tail -1"
-ejecutar "make --no-print-directory test ENV=dev | tail -1"
-echo; echo "    ${T}make test-infra ENV=prod comprueba los 10 límites de la infraestructura (23/23); salida en docs/pruebas/.${X}"
-decir "make test: 51 pruebas de la API pasando por Nginx, como un usuario, en los dos entornos." \
-      "make test-infra: puertos, reparto, alta disponibilidad, caché, MinIO, redes, Grafana, datos, alertas y secretos."
+decir "Vuelvo a arrancar la web 2: en unos 5 minutos llegará «✅ Resuelto (1)»."
 pausa
 
 # ---------------------------------------------------------------- cierre
