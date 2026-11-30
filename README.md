@@ -634,9 +634,10 @@ Destruir un entorno no toca el otro.
 | `make web` · `make grafana` | Abren la app o Grafana en el navegador |
 | `make ps` | Estado de los contenedores del entorno |
 | `make logs SERVICIO=web-1` | Últimas líneas del log de un contenedor (`balanceador`, `db`, `minio`…) |
+| `make consultas` | Consultas de ejemplo de Prometheus y Loki para copiar en Grafana → Explore, con el entorno ya puesto. `COMPROBAR=1` las lanza y dice si responden |
 | `make test` | Tests de la API a través de Nginx |
 | `make test-infra` | Pruebas de la infraestructura |
-| `make stop-web WEB=2` · `make start-web WEB=2` | Para o arranca una réplica (alta disponibilidad, alertas) |
+| `make stop-web WEB=2` · `make start-web WEB=2` | Para o arranca réplicas: una (`WEB=2`), varias (`WEB="1 3"`) o todas (`WEB=all`). Para la alta disponibilidad y las alertas |
 | `make stop-cache` · `make start-cache` | Para o arranca Redis (solo prod) |
 | `make demo` | Presentación paso a paso: en cada parte enseña el código importante (y lo abre en VS Code), lo demuestra en vivo y espera a Enter. `DESDE_CERO=1` lo destruye y recrea todo antes; `SIN_PAUSAS=1` para ensayar; `SIN_EDITOR=1` sin abrir VS Code. Al empezar abre en el navegador las webs y Grafana de los dos entornos, las alertas de prod y Telegram Web (`SIN_NAVEGADOR=1` para no abrirlas) |
 

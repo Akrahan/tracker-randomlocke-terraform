@@ -411,3 +411,13 @@ make start-web WEB=all ENV=prod
 **Otras formas:** `make stop-web WEB=2` (una), `make stop-web WEB="1 3"` (varias) y lo mismo con `start-web`.
 
 **Lo que demuestra:** la alta disponibilidad tiene un límite (si caen todas, cae el servicio), la caché es una mejora y no una dependencia, y la monitorización avisa en los dos casos.
+
+---
+
+## Si piden una consulta en Grafana
+
+```
+make consultas ENV=prod
+```
+Saca 21 consultas listas para copiar (11 de Prometheus y 10 de Loki), con el entorno ya puesto: contenedores en marcha, CPU, memoria, reinicios; logs de Nginx, 404, 5xx, dibujos, errores de las webs, base de datos y el reparto entre webs. Pegarlas en Grafana → Explore → elegir la fuente → editor en «Code» → Run query.
+

@@ -11,7 +11,7 @@ WEB ?= 1
 # Grupo dueño del socket de Docker (cambia en cada ordenador): Telegraf y Alloy lo necesitan para leer la API sin ser root
 export TF_VAR_gid_docker := $(shell stat -c '%g' /var/run/docker.sock 2>/dev/null)
 
-.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs test test-infra stop-web start-web stop-cache start-cache demo
+.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs consultas test test-infra stop-web start-web stop-cache start-cache demo
 
 # La ayuda se genera sola a partir de los comentarios: «##@ Grupo» abre un grupo y
 # «objetivo: ... ## descripción | ejemplo» describe cada comando.
@@ -72,6 +72,9 @@ ps: comprobar-env ## Estado y puertos de los contenedores del entorno | make ps 
 
 logs: comprobar-env ## Últimas 30 líneas del log de un contenedor (por defecto, el balanceador) | make logs ENV=prod SERVICIO=web-2
 	docker logs --tail 30 tracker-$(ENV)-$(SERVICIO)
+
+consultas: comprobar-env ## Consultas de ejemplo (Prometheus y Loki) para copiar en Grafana → Explore | make consultas ENV=prod   ·   COMPROBAR=1 (las lanza y dice si responden)
+	@COMPROBAR="$(COMPROBAR)" bash scripts/consultas.sh $(ENV)
 
 ##@ Probar
 

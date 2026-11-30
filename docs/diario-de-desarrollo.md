@@ -619,3 +619,12 @@
 - **Pruebas:** ensayos con salida 0; reparto 3-2-1; con web-2 parada, 9/9 `200`; `MISS` en web-3 y `HIT` en web-1; MinIO `200` y tres `403`; Prometheus con 12 contenedores.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5).
 - **Commit:** `docs: richer speaker notes in make demo`
+
+### [Paso 7.2 (añadido): make consultas]
+- **Fecha:** 30 nov. 2026
+- **Archivos:** `scripts/consultas.sh` (nuevo), `Makefile` (objetivo `consultas`, con `COMPROBAR=1`), `README.md`, `docs/guion-demo.md`.
+- **Comandos:** `make consultas ENV=prod COMPROBAR=1`, `make consultas ENV=dev COMPROBAR=1`; dos consultas rotas a mano para probar la comprobación.
+- **Justificación:** a petición del usuario, tener a mano consultas de ejemplo para Grafana → Explore por si en la defensa piden una: 11 de Prometheus (contenedores en marcha, tiempo encendido, CPU, memoria, top 3, total, reinicios, `up`) y 10 de Loki (Nginx, 404, 5xx, dibujos, webs, una web, errores, base de datos, líneas por minuto, peticiones por web), con el prefijo del entorno ya puesto.
+- **Pruebas:** con `COMPROBAR=1`, las 21 responden en prod y en dev (se lanzan desde un contenedor de un solo uso en la red `monitorizacion`, porque Prometheus y Loki no publican puertos); dos consultas mal escritas se detectan como fallo.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5).
+- **Commit:** `feat: add make consultas with example Prometheus and Loki queries`
