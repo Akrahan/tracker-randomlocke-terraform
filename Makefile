@@ -11,7 +11,7 @@ WEB ?= 1
 # Grupo dueño del socket de Docker (cambia en cada ordenador): Telegraf y Alloy lo necesitan para leer la API sin ser root
 export TF_VAR_gid_docker := $(shell stat -c '%g' /var/run/docker.sock 2>/dev/null)
 
-.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs consultas test test-infra stop-web start-web stop-cache start-cache demo
+.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs consultas test test-infra stop-web start-web stop-cache start-cache stop-minio start-minio stop-prometheus start-prometheus stop-loki start-loki alerta-web alerta-servicio alerta-cpu alerta-5xx demo
 
 # La ayuda se genera sola a partir de los comentarios: «##@ Grupo» abre un grupo y
 # «objetivo: ... ## descripción | ejemplo» describe cada comando.
@@ -22,7 +22,7 @@ help: ## Muestra esta ayuda | make help
 	@echo "Flujo normal: make init → make plan → make apply   (y make destroy para borrarlo)"
 	@awk 'BEGIN {FS = ":.*## "} \
 		/^##@ / {printf "\n\033[1m%s\033[0m\n", substr($$0, 5); next} \
-		/^[a-zA-Z0-9_-]+:.*## / {split($$2, p, " \\| "); printf "  \033[36m%-12s\033[0m %s\n", $$1, p[1]; if (p[2] != "") printf "  %-12s \033[2m→ %s\033[0m\n", "", p[2]}' $(MAKEFILE_LIST)
+		/^[a-zA-Z0-9_-]+:.*## / {split($$2, p, " \\| "); printf "  \033[36m%-17s\033[0m %s\n", $$1, p[1]; if (p[2] != "") printf "  %-17s \033[2m→ %s\033[0m\n", "", p[2]}' $(MAKEFILE_LIST)
 	@echo ""
 
 comprobar-env:
@@ -104,6 +104,56 @@ stop-cache: comprobar-env ## Para Redis: la web sigue funcionando desde PostgreS
 
 start-cache: comprobar-env ## Vuelve a arrancar Redis (solo prod) | make start-cache ENV=prod
 	docker start tracker-$(ENV)-cache
+
+stop-minio: comprobar-env ## Para MinIO: la web sigue, pero los dibujos no cargan (avisa «Servicio caído») | make stop-minio ENV=prod
+	docker stop tracker-$(ENV)-minio
+
+start-minio: comprobar-env ## Vuelve a arrancar MinIO (los dibujos siguen en su volumen) | make start-minio ENV=prod
+	docker start tracker-$(ENV)-minio
+
+stop-prometheus: comprobar-env ## Para Prometheus: hueco en las métricas y alertas en estado Error | make stop-prometheus ENV=dev
+	docker stop tracker-$(ENV)-prometheus
+
+start-prometheus: comprobar-env ## Vuelve a arrancar Prometheus (el historial sigue en su volumen) | make start-prometheus ENV=dev
+	docker start tracker-$(ENV)-prometheus
+
+stop-loki: comprobar-env ## Para Loki: no se pueden ver logs y la alerta de 5xx queda en Error | make stop-loki ENV=dev
+	docker stop tracker-$(ENV)-loki
+
+start-loki: comprobar-env ## Vuelve a arrancar Loki (los logs guardados siguen en su volumen) | make start-loki ENV=dev
+	docker start tracker-$(ENV)-loki
+
+##@ Disparar las 4 alertas (se ven en Grafana → Alerting; solo prod avisa a Telegram)
+
+# Segundos que alerta-cpu mantiene ocupado un núcleo (la regla pide más de 2 minutos)
+DURACION ?= 300
+# Peticiones que lanza alerta-5xx (la regla pide más de 10 errores en 5 minutos)
+PETICIONES ?= 20
+
+alerta-web: comprobar-env ## «Web caída»: para una web (aviso en unos 3 min) | make alerta-web ENV=prod WEB=2   ·   para quitarla: make start-web ENV=prod WEB=2
+	@echo "docker stop (WEB=$(WEB))"; docker stop $(WEBS)
+	@echo "«Web caída» salta en unos 3 min. Para resolverla: make start-web ENV=$(ENV) WEB=\"$(WEB)\""
+
+alerta-servicio: comprobar-env ## «Servicio caído»: para MinIO (aviso en unos 3 min) | make alerta-servicio ENV=prod   ·   para quitarla: make start-minio ENV=prod
+	docker stop tracker-$(ENV)-minio
+	@echo "«Servicio caído» salta en unos 3 min. Para resolverla: make start-minio ENV=$(ENV)"
+
+alerta-cpu: comprobar-env ## «CPU alta»: ocupa un núcleo en web-1 y se para solo (aviso en unos 4 min) | make alerta-cpu ENV=prod   ·   DURACION=300
+	docker exec -d tracker-$(ENV)-web-1 timeout $(DURACION) python -c "while True: pass"
+	@echo "web-1 ocupa un núcleo durante $(DURACION) s. «CPU alta» salta en unos 3-4 min y se resuelve sola."
+
+# Para las webs que estén en marcha, pide la página (Nginx responde 502) y las vuelve a arrancar
+# enseguida: así salta solo la alerta de errores y no la de «Web caída». El trap las arranca
+# también si se corta con Ctrl+C.
+alerta-5xx: comprobar-env ## «Errores 5xx»: para las webs unos segundos, provoca 502 y las arranca solo | make alerta-5xx ENV=prod   ·   PETICIONES=20
+	@url="$$($(TF) output -raw url)"; \
+	webs="$$(docker ps --filter name=^tracker-$(ENV)-web- --format '{{.Names}}' | sort | tr '\n' ' ')"; \
+	test -n "$$webs" || { echo "No hay webs en marcha en $(ENV)"; exit 1; }; \
+	trap 'echo "Arrancando las webs"; docker start $$webs >/dev/null' EXIT; trap 'exit 130' INT TERM; \
+	echo "Parando: $$webs"; docker stop $$webs >/dev/null; \
+	echo "$(PETICIONES) peticiones a $$url"; \
+	for i in $$(seq $(PETICIONES)); do curl -s -o /dev/null -m 10 -w '%{http_code} ' "$$url/"; done; echo; \
+	echo "«Errores 5xx» salta en 1-2 min; el aviso de resuelta, cuando pasen unos 5 min."
 
 ##@ Presentación
 

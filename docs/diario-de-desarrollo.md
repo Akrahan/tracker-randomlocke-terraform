@@ -628,3 +628,12 @@
 - **Pruebas:** con `COMPROBAR=1`, las 21 responden en prod y en dev (se lanzan desde un contenedor de un solo uso en la red `monitorizacion`, porque Prometheus y Loki no publican puertos); dos consultas mal escritas se detectan como fallo.
 - **Asistencia de IA:** Claude Code (Claude Opus 5.5).
 - **Commit:** `feat: add make consultas with example Prometheus and Loki queries`
+
+### [Subpaso 6.x: comandos para parar piezas y disparar las 4 alertas]
+- **Fecha:** 1 dic. 2026
+- **Archivos:** `Makefile`, `docs/conceptos-para-estudiar.md`
+- **Comandos:** nuevos `stop/start-minio`, `stop/start-prometheus`, `stop/start-loki`, `alerta-web`, `alerta-servicio`, `alerta-cpu` y `alerta-5xx`; comprobación con `make help` y `make -n`
+- **Justificación:** poder demostrar la persistencia y las cuatro alertas con un comando, sin memorizar órdenes de Docker. `alerta-5xx` arranca las webs al terminar (también si se interrumpe).
+- **Pruebas:** la ayuda se muestra bien y la sintaxis de las recetas es correcta en seco; `timeout` y `python` existen en la imagen de la web. Pendiente de ejecutarlos de verdad.
+- **Asistencia de IA:** Claude Code (Claude Sonnet 5.5); escritura de los comandos del Makefile y de su documentación a petición del usuario.
+- **Commit:** `feat: add make targets to stop services and fire each alert`
