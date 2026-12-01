@@ -11,7 +11,7 @@ WEB ?= 1
 # Grupo dueño del socket de Docker (cambia en cada ordenador): Telegraf y Alloy lo necesitan para leer la API sin ser root
 export TF_VAR_gid_docker := $(shell stat -c '%g' /var/run/docker.sock 2>/dev/null)
 
-.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs consultas test test-infra stop-web start-web stop-cache start-cache stop-minio start-minio stop-prometheus start-prometheus stop-loki start-loki alerta-web alerta-servicio alerta-cpu alerta-5xx demo
+.PHONY: help comprobar-env init plan apply destroy fmt validate output web grafana ps logs consultas test test-infra borrar recrear stop-web start-web stop-cache start-cache stop-minio start-minio stop-prometheus start-prometheus stop-loki start-loki alerta-web alerta-servicio alerta-cpu alerta-5xx demo
 
 # La ayuda se genera sola a partir de los comentarios: «##@ Grupo» abre un grupo y
 # «objetivo: ... ## descripción | ejemplo» describe cada comando.
@@ -86,6 +86,12 @@ test: comprobar-env ## Pasa las 51 pruebas de la API entrando por Nginx | make t
 
 test-infra: comprobar-env ## Prueba la infraestructura: puertos, reparto, caída de una web, caché, MinIO, redes, alertas | make test-infra ENV=prod
 	@URL="$$($(TF) output -raw url)" GRAFANA="$$($(TF) output -raw grafana)" bash scripts/test-infra.sh $(ENV)
+
+borrar: comprobar-env ## Persistencia (1/2): enseña los datos y borra el contenedor, no su volumen | make borrar ENV=dev SERVICIO=db   ·   SERVICIO=minio · prometheus · loki
+	@bash scripts/persistencia.sh borrar $(ENV) $(SERVICIO)
+
+recrear: comprobar-env ## Persistencia (2/2): Terraform crea un contenedor nuevo sobre el mismo volumen y enseña los datos | make recrear ENV=dev SERVICIO=db
+	@bash scripts/persistencia.sh recrear $(ENV) $(SERVICIO)
 
 ##@ Provocar fallos (alta disponibilidad y alertas; en prod, más de 1 min avisa a Telegram)
 

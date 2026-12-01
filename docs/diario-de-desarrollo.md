@@ -637,3 +637,12 @@
 - **Pruebas:** la ayuda se muestra bien y la sintaxis de las recetas es correcta en seco; `timeout` y `python` existen en la imagen de la web. Pendiente de ejecutarlos de verdad.
 - **Asistencia de IA:** Claude Code (Claude Sonnet 5.5); escritura de los comandos del Makefile y de su documentación a petición del usuario.
 - **Commit:** `feat: add make targets to stop services and fire each alert`
+
+### [Subpaso 6.x: comandos para probar la persistencia]
+- **Fecha:** 1 dic. 2026
+- **Archivos:** `scripts/persistencia.sh`, `Makefile`, `docs/conceptos-para-estudiar.md`
+- **Comandos:** `make borrar` y `make recrear`, con `ENV=dev SERVICIO=db|minio|prometheus|loki` (al principio era un solo `make persistencia`; se dividió para poder enseñar entre medias que el contenedor ya no está y el volumen sí)
+- **Justificación:** demuestra que los datos viven en el volumen y no en el contenedor: se borra el contenedor, Terraform crea uno nuevo (solo ese recurso, con `-target`) sobre el mismo volumen y se compara antes y después.
+- **Pruebas:** sintaxis correcta; rechaza un servicio no válido y `recrear` se niega si el contenedor aún existe; las 4 direcciones de recurso existen en el estado de dev; la foto de «antes» (ficheros y tamaño de los 4 volúmenes, número de partidas) funciona en solo lectura. Pendiente de ejecutar la prueba completa, que borra y recrea el contenedor.
+- **Asistencia de IA:** Claude Code (Claude Opus 5.5); escritura del script y del comando a petición del usuario.
+- **Commit:** `feat: add make borrar and recrear to test volume persistence`
